@@ -1,0 +1,33 @@
+# Virtual environments
+venv/
+.venv/
+env/
+medagent/
+
+# Environment variables
+.env
+
+# Chroma vector stores
+medical_vector_store/
+uploaded_vector_store/
+
+# SQLite databases
+*.db
+*.db-shm
+*.db-wal
+
+# Pickle files
+*.pkl
+
+# Uploaded files
+uploaded_pdfs/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# VS Code
+.vscode/
+
+# Temporary files
+tempCodeRunnerFile.py
