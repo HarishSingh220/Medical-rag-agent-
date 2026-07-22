@@ -50,10 +50,6 @@ def add_parent_documents(retriever, parent_docs, max_batch_size):
             child_id_buffer.append(f"{parent_id}_child_{i}")
 
         parent_buffer.append((parent_id, parent_doc))
-
-        # Flush before the *next* parent's children could push us over the
-        # limit — headroom of 50 comfortably covers a single parent's worth
-        # of children (1500-char parent / 300-char children ~= 5-7 max).
         if len(child_buffer) >= max_batch_size - 50:
             flush()
 
