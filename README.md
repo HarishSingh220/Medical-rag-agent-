@@ -1,4 +1,4 @@
-# 🩺 MedAgent - AI Medical Research Assistant
+AI Medical RAG Assistant
 
 An AI-powered medical research assistant that combines Retrieval-Augmented Generation (RAG), biomedical literature search, and FDA drug information to provide accurate, evidence-based medical responses.
 
