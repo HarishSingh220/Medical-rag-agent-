@@ -152,7 +152,7 @@ def retrieval_node(state: ChatState):
     try:
         docs = retrieve(query=query, thread_id=thread_id)
     except Exception as e:
-        print(f"⚠️ Retrieval failed: {e}")
+        print(f"Retrieval failed: {e}")
         docs = []
     
     formatted_chunks = []
@@ -237,9 +237,9 @@ def chat_node(state: ChatState):
             response = llm_with_tools.invoke(messages)
             return {"messages": [response]}
         except APIError as e:
-            print(f"⚠️ Groq tool-call attempt {attempt + 1} failed: {e}")
+            print(f"tool-call attempt {attempt + 1} failed: {e}")
         except Exception as e:
-            print(f"⚠️ Tool-call attempt {attempt + 1} failed: {e}")
+            print(f"Tool-call attempt {attempt + 1} failed: {e}")
 
     # All retries exhausted — degrade gracefully instead of crashing Streamlit
     return {
@@ -267,8 +267,6 @@ workflow.add_edge("retrieval_node", "chat_node")
 
 
 def route_after_chat(state: ChatState):
-    # tools_condition's own logic (checks the last message for tool_calls),
-    # reused here so we can also route to summarization on the non-tool branch.
     if tools_condition(state) == "tools":
         return "tools"
     if should_summarize(state):
@@ -299,7 +297,6 @@ def delete_thread_checkpoint(thread_id: str):
     
     try:
         cursor = checkpointer_conn.cursor()
-        # Find all tables in chatbot.db that contain a thread_id column
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table';")
         tables = [row[0] for row in cursor.fetchall()]
 
