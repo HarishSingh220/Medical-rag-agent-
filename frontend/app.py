@@ -50,20 +50,15 @@ def delete_thread_data_from_db(thread_id):
     """
     delete_thread_checkpoint(thread_id)
     try:
-        # Example (uncomment and modify based on your schema):
-        # cursor.execute("DELETE FROM messages WHERE thread_id = %s", (thread_id,))
-        # cursor.execute("DELETE FROM documents WHERE thread_id = %s", (thread_id,))
-        # conn.commit()
         pass
     except Exception as e:
         st.error(f"Error deleting from database: {e}")
 
 def delete_thread(thread_id_to_delete):
-    # 1. Remove from session state threads list
     if thread_id_to_delete in st.session_state["chat_threads"]:
         st.session_state["chat_threads"].remove(thread_id_to_delete)
 
-    # 2. Delete the thread's folder in 'uploaded_pdfs'
+
     thread_pdf_dir = os.path.join(PDF_BASE_DIR, thread_id_to_delete)
     if os.path.exists(thread_pdf_dir):
         try:
@@ -72,14 +67,13 @@ def delete_thread(thread_id_to_delete):
             st.error(f"Error deleting PDF directory '{thread_pdf_dir}': {e}")
 
 
-    # 4. Clear associated metadata from session memory
+ 
     if thread_id_to_delete in st.session_state["processed_uploads"]:
         del st.session_state["processed_uploads"][thread_id_to_delete]
 
-    # 5. Delete conversation/document entries from your database
+  
     delete_thread_data_from_db(thread_id_to_delete)
 
-    # 6. Reset chat session if active thread was deleted
     if st.session_state.get("thread_id") == thread_id_to_delete:
         reset_chat()
 
@@ -173,10 +167,8 @@ with st.sidebar:
         st.caption("No past conversations yet.")
     else:
         for t_id in threads:
-            # Create columns for the load button and delete button
             col1, col2 = st.columns([4, 1])
             with col1:
-                # Highlight the active thread visually
                 is_active = (t_id == thread_key)
                 btn_label = f"📍 {t_id}" if is_active else f"📝 {t_id}"
                 
@@ -263,7 +255,6 @@ if user_input:
             f"*(Chunks: {doc_meta.get('chunks')} | Pages: {doc_meta.get('pages')})*"
         )
 
-# Thread switching trigger (placed at the end to ensure smooth state transition)
 if selected_thread:
     st.session_state["thread_id"] = selected_thread
     messages = load_conversation(selected_thread)
