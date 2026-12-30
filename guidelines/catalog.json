@@ -1,0 +1,6 @@
+[
+  {"id":"nice-sepsis-ng253","filename":"nice_sepsis_ng253.pdf","title":"Suspected sepsis: recognition, diagnosis and early management (NG253)","publisher":"National Institute for Health and Care Excellence","year":2025,"url":"https://www.nice.org.uk/guidance/ng253"},
+  {"id":"who-mhgap","filename":"who_mhgap_guideline.pdf","title":"WHO mhGAP guideline for mental, neurological and substance use disorders","publisher":"World Health Organization","year":2023,"url":"https://www.who.int/publications/i/item/9789240084278"},
+  {"id":"cdc-adult-immunization","filename":"cdc_adult_immunization_schedule.pdf","title":"Adult Immunization Schedule","publisher":"U.S. Centers for Disease Control and Prevention","year":2026,"url":"https://www.cdc.gov/vaccines/hcp/imz-schedules/adult-age.html"},
+  {"id":"uspstf-recommendations","filename":"uspstf_recommendations.pdf","title":"U.S. Preventive Services Task Force Recommendation Statements","publisher":"U.S. Preventive Services Task Force","year":2026,"url":"https://www.uspreventiveservicestaskforce.org/uspstf/recommendation-topics"}
+]
