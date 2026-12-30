@@ -72,13 +72,13 @@ def resolve_guideline_status(
         superseded_by = [superseded_by]
     for successor_id in superseded_by:
         successor = by_id.get(str(successor_id))
-        if successor and successor.get("status") == "current":
+        if successor and successor.get("status") != "withdrawn":
             return "superseded"
     for candidate in entries:
         supersedes = candidate.get("supersedes") or []
         if isinstance(supersedes, str):
             supersedes = [supersedes]
-        if guideline_id in supersedes and candidate.get("status") == "current":
+        if guideline_id in supersedes and candidate.get("status") != "withdrawn":
             return "superseded"
     return "current"
 
@@ -95,7 +95,7 @@ def guideline_metadata_for_file(
         superseded_by = entry.get("superseded_by") or []
         if isinstance(superseded_by, str):
             superseded_by = [superseded_by]
-        return {
+        metadata = {
             "category": "medical_guideline",
             "source_type": "clinical_guideline",
             "source_title": entry["title"],
@@ -111,6 +111,9 @@ def guideline_metadata_for_file(
             "jurisdiction": entry.get("jurisdiction", ""),
             "superseded_by": ",".join(map(str, superseded_by)),
         }
+        # Chroma metadata values must be JSON scalar values; omit unknown dates
+        # rather than attempting to persist Python None.
+        return {key: value for key, value in metadata.items() if value is not None and value != ""}
     return {}
 
 
