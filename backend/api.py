@@ -6,6 +6,7 @@ import logging
 import os
 import time
 import uuid
+import threading
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
@@ -24,7 +25,6 @@ from backend.api_auth import (
     verify_session_token,
     validate_auth_config,
 )
-from backend.chatbot import chatbot_base, delete_thread_checkpoint
 from backend.database import (
     create_thread,
     delete_thread_record,
@@ -32,11 +32,6 @@ from backend.database import (
     list_documents,
     list_threads,
     thread_belongs_to_owner,
-)
-from backend.process_uploaded_docs import (
-    delete_thread_uploaded_data,
-    delete_uploaded_document,
-    process_uploaded_files,
 )
 
 logger = logging.getLogger(__name__)
@@ -48,6 +43,21 @@ COOKIE_NAME = "medassist_session"
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false" if IS_LOCAL else "true").lower() == "true"
 COOKIE_SAMESITE = os.getenv("COOKIE_SAMESITE", "lax" if IS_LOCAL else "none").lower()
 COOKIE_DOMAIN = os.getenv("COOKIE_DOMAIN") or None
+_CHATBOT_LOCK = threading.Lock()
+_CHATBOT_READY = False
+
+
+def _get_chatbot():
+    """Load the RAG graph only when a data/chat route is first used."""
+    global _CHATBOT_READY
+    from backend.chatbot import chatbot_base, checkpointer
+
+    if not _CHATBOT_READY:
+        with _CHATBOT_LOCK:
+            if not _CHATBOT_READY:
+                checkpointer.setup()
+                _CHATBOT_READY = True
+    return chatbot_base
 
 
 class RegisterRequest(BaseModel):
@@ -180,7 +190,7 @@ def get_threads(user: CurrentUser):
     threads = []
     for thread_id in list_threads(user["owner_id"]):
         try:
-            state = chatbot_base.get_state(config={"configurable": {"thread_id": thread_id}})
+            state = _get_chatbot().get_state(config={"configurable": {"thread_id": thread_id}})
             messages = [
                 item for item in (_serialise_message(message) for message in state.values.get("messages", []))
                 if item is not None
@@ -236,7 +246,7 @@ def stream_message(thread_id: str, payload: ChatRequest, user: CurrentUser):
             "run_name": "react_medassist_chat",
         }
         try:
-            for chunk, metadata in chatbot_base.stream(
+            for chunk, metadata in _get_chatbot().stream(
                 {
                     "messages": [{"role": "user", "content": question}],
                     "question": question,
@@ -298,6 +308,7 @@ def upload_documents(
         content = file.file.read()
         adapters.append(UploadedFileAdapter(file.filename or "", file.content_type or "", content))
     try:
+        from backend.process_uploaded_docs import process_uploaded_files
         results = process_uploaded_files(user["owner_id"], thread_id, adapters)
         return {"documents": results}
     except (ValueError, PermissionError) as exc:
@@ -311,6 +322,7 @@ def upload_documents(
 def remove_document(thread_id: str, document_id: str, user: CurrentUser):
     _owned_thread(user, thread_id)
     try:
+        from backend.process_uploaded_docs import delete_uploaded_document
         deleted = delete_uploaded_document(user["owner_id"], thread_id, document_id)
         if not deleted:
             raise HTTPException(status_code=404, detail="Document not found")
@@ -323,6 +335,9 @@ def remove_document(thread_id: str, document_id: str, user: CurrentUser):
 def remove_thread(thread_id: str, user: CurrentUser):
     _owned_thread(user, thread_id)
     try:
+        from backend.process_uploaded_docs import delete_thread_uploaded_data
+        from backend.chatbot import delete_thread_checkpoint
+        _get_chatbot()
         delete_thread_uploaded_data(user["owner_id"], thread_id)
         delete_thread_checkpoint(thread_id)
         if not delete_thread_record(user["owner_id"], thread_id):
@@ -379,12 +394,8 @@ def startup():
         for origin in origins
     ):
         raise RuntimeError("Set FRONTEND_ORIGINS to the deployed React frontend origin")
-    try:
-        from backend.chatbot import checkpointer
-        checkpointer.setup()
-    except Exception:
-        logger.exception("Could not initialise LangGraph checkpoint tables")
-        raise
+    # LangGraph and local embedding models are loaded lazily on the first
+    # chat/knowledge operation, so login and health checks remain lightweight.
 
 
 @app.get("/health")
