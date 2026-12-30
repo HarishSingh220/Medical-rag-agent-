@@ -1,119 +1,196 @@
 # MedAssist Research
 
-An evidence-oriented medical literature and document research assistant built with LangGraph, hybrid retrieval, Chroma, PubMed and OpenFDA. This is an educational research tool, **not** a medical device and not a substitute for clinical judgement, diagnosis or treatment.
+An evidence-oriented medical literature and document research assistant built with **React, FastAPI, LangGraph, hybrid retrieval, Chroma, PubMed and OpenFDA**.
 
-## Current capabilities
+It is an educational research tool, **not** a medical device and not a substitute for clinical judgement, diagnosis or treatment.
 
-- Conversation state and summarisation with LangGraph.
-- Built-in medical reference corpus plus thread-scoped user PDF uploads.
+## Application features
+
+- React 19 + TypeScript + Vite workspace.
+- Email/password registration, sign-in, session restoration and sign-out.
+- HTTP-only session cookies with revocable server-side sessions.
+- Owner-scoped conversations and uploaded medical documents.
+- LangGraph chat streaming over Server-Sent Events.
+- PDF upload, indexing status, document management and conversation deletion.
 - Parent/child retrieval, dense Chroma search, BM25, multi-query expansion and cross-encoder reranking.
-- PubMed literature search using NCBI Entrez.
-- OpenFDA drug-label lookup.
-- Streamlit chat interface with conversation and document management.
+- PubMed biomedical literature search and OpenFDA drug-label lookup.
+- Responsive layout with a dedicated research-context panel.
+
+## Architecture
+
+```text
+React + TypeScript (frontend/)
+  |  HTTP-only session cookie + JSON/SSE
+  v
+FastAPI (backend/api.py)
+  |-- Account registration / login / session validation
+  |-- Owner-scoped threads and document routes
+  |-- Chat stream
+  v
+LangGraph (backend/chatbot.py)
+  |-- Local medical RAG
+  |-- Thread-specific uploaded PDF RAG
+  |-- PubMed tool
+  |-- OpenFDA tool
+  v
+Chroma + SQLStore + SQLite
+```
 
 ## Repository layout
 
 ```text
 backend/
-  auth.py                  # OIDC/development identity resolution
+  api.py                   # FastAPI endpoints consumed by React
+  api_auth.py              # Password hashing and revocable signed sessions
+  api_main.py              # Uvicorn ASGI entry point
+  auth.py                  # Existing OIDC identity helper
   chatbot.py               # LangGraph graph and SQLite checkpointing
-  database.py              # SQLite migrations and owner/document metadata
+  database.py              # SQLite migrations, users, sessions, threads and documents
   document_security.py     # PDF filename, size, MIME and signature checks
   llms.py                  # Environment-driven LLM and embedding setup
   process_medical_data.py  # Build the trusted local reference corpus
-  process_uploaded_docs.py # Validated upload, indexing and cleanup
-  retrieval.py              # Hybrid and parent-document retrieval
-  vector_store.py           # Persistent Chroma collections
+  process_uploaded_docs.py # Validated upload, indexing and deletion
+  retrieval.py             # Hybrid and parent-document retrieval
+  vector_store.py          # Persistent Chroma collections
 frontend/
-  app.py                   # Streamlit UI
+  src/
+    components/
+      AuthPage.tsx          # Sign-in and account-creation pages
+      Workspace.tsx         # Responsive chat and document workspace
+    api.ts                  # Typed FastAPI client and SSE transport
+    AuthContext.tsx         # Session-aware React authentication state
+    App.tsx                 # Client-side routes
+    styles.css              # Design system and responsive styles
+  index.html
+  package.json
+  vite.config.ts
+  vercel.json
 tools/
   openfda_tool.py
   pumed_tool.py
-tests/                     # Unit tests for authentication, storage and PDF validation
+tests/
+  test_api_auth.py
+  test_auth.py
+  test_database.py
+  test_document_security.py
 ```
 
 ## Local setup
 
-Use Python 3.11 or 3.12 for the broadest compatibility with the ML/document dependencies.
+Use Python 3.11 or 3.12. Vite 8 and the current React toolchain require a recent Node.js release (20.19+ or 22.12+).
 
-```bash
+### 1. Configure the backend
+
+```powershell
 python -m venv .venv
-# Windows PowerShell:
 .venv\Scripts\Activate.ps1
-# macOS/Linux:
-# source .venv/bin/activate
-
 python -m pip install --upgrade pip
 python -m pip install -r requirements-dev.txt
+Copy-Item .env.example .env
 ```
 
-Copy `.env.example` to `.env` and add API keys for the selected providers. The example sets `APP_ENV=development`, which uses one local developer identity and bypasses login **only for local development**.
+Add your provider keys to `.env`. The example configures `APP_ENV=development` and the local frontend origin. The API uses a local-only fallback session secret when `AUTH_SECRET` is blank in development; set a unique random secret of at least 32 characters for any non-local deployment.
 
-### Build the built-in medical corpus
+Build the built-in medical corpus from permitted source PDFs:
 
-Place medical reference PDFs that you have permission to use in `medical_data/`, then run:
-
-```bash
+```powershell
 python -m backend.process_medical_data
 ```
 
-This creates `medical_chunks.jsonl`, the local Chroma index and the parent-document SQLite store. The generated corpus is local and is not committed. If it is absent, the app can still start with uploaded-document retrieval while built-in BM25 retrieval is disabled; run ingestion to build the complete corpus.
+Put PDFs in `medical_data/` first. The command creates the local Chroma index, parent-document SQLite store and `medical_chunks.jsonl`. This corpus and its generated indexes are not committed.
 
-### Start the app
+Start FastAPI:
 
-```bash
-streamlit run frontend/app.py
+```powershell
+uvicorn backend.api_main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-## Configuration
+API health check: `http://localhost:8000/health`
+
+### 2. Start the React frontend
+
+In another terminal:
+
+```powershell
+cd frontend
+npm install
+Copy-Item .env.example .env
+npm run dev
+```
+
+Open `http://localhost:5173`.
+
+The Vite development server proxies `/api` and `/health` to `http://localhost:8000`. To change the backend address, set `API_PROXY_TARGET` before running Vite.
+
+## Backend configuration
 
 | Variable | Purpose |
 |---|---|
-| `APP_ENV` | `development` bypasses login locally; other values require OIDC |
-| `DEV_USER_ID` | Local developer identity |
+| `APP_ENV` | Use `development` only on localhost; production requires an explicit secret |
+| `AUTH_SECRET` | HMAC session-signing secret, 32+ characters |
+| `FRONTEND_ORIGINS` | Exact comma-separated browser origins permitted by CORS and the mutation Origin check |
+| `COOKIE_SECURE` | Set `true` with HTTPS |
+| `COOKIE_SAMESITE` | Use `none` for cross-site frontend/API hosting; requires HTTPS |
+| `COOKIE_DOMAIN` | Optional shared cookie domain |
 | `CHAT_PROVIDER` / `CHAT_MODEL` | Main tool-calling model |
 | `SUMMARY_PROVIDER` / `SUMMARY_MODEL` | Summary and query-expansion model |
 | `EMBEDDING_MODEL` | Hugging Face embedding model |
-| `NCBI_EMAIL` / `NCBI_API_KEY` | NCBI contact email and optional higher-rate API key |
-| `MEDICAL_DB_PATH` | Upload metadata and thread ownership DB |
-| `CHATBOT_CHECKPOINT_DB` | LangGraph checkpoint DB |
+| `NCBI_EMAIL` / `NCBI_API_KEY` | NCBI contact email and optional API key |
+| `MEDICAL_DB_PATH` | User, session, thread and document metadata database |
+| `CHATBOT_CHECKPOINT_DB` | LangGraph checkpoint database |
 | `UPLOAD_DIR` | Private local PDF storage root |
 | `MAX_UPLOAD_BYTES` | Per-PDF upload limit (default 25 MiB) |
 | `MAX_PDF_PAGES` | Per-PDF page limit (default 500) |
 
-Supported chat providers are `openai` and `groq`. Add the corresponding API key for each configured provider. PubMed search requires `NCBI_EMAIL`; the NCBI API key is optional. Keep the embedding model consistent with existing Chroma indexes; changing it requires rebuilding the indexes.
+Supported model providers are `openai` and `groq`. Configure the matching API key. PubMed search requires `NCBI_EMAIL`; the NCBI API key is optional. Keep the embedding model consistent with existing Chroma indexes; changing it requires rebuilding the indexes.
 
-## Production authentication
+## Authentication and security notes
 
-The application fails closed outside local development. Set `APP_ENV=production` and configure Streamlit native OIDC authentication in your deployment platform's secrets manager. See `.streamlit/secrets.toml.example` and Streamlit's authentication documentation. Set `redirect_uri` to the deployed app URL ending in `/oauth2callback`, and register the same URL with the identity provider.
+The React API offers email/password registration and sign-in. Passwords are stored as salted PBKDF2-SHA256 hashes; the API issues signed, revocable 12-hour session cookies with the `HttpOnly` attribute. The browser does not store a session token in localStorage. Every conversation and uploaded-document operation is checked against the authenticated user's internal owner ID.
 
-The app derives an internal owner ID from the OIDC issuer and subject, not email. Threads and uploaded documents are listed only for that owner. A thread is checked against its owner before graph execution. Never enable local-development mode on a public deployment.
+The API requires an exact allowed `Origin` for state-changing browser requests in addition to credentialed CORS. Set `FRONTEND_ORIGINS` to the exact deployed frontend origin(s), without a wildcard. For a separate frontend and API domain, use HTTPS with `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none`. A same-site custom domain or reverse proxy is preferable because browsers may restrict third-party cookies.
 
-Existing local conversations in `chatbot.db` are imported into the configured local developer account when running in development mode. Production does not guess ownership for old conversations; those records remain hidden until an explicit ownership migration is performed.
+The current account system does not send email verification or password-reset messages. Add those, rate limiting and a managed identity provider before accepting public users. Do not treat this demo authentication as audited production identity infrastructure.
 
-## Upload handling and deletion
+## Deploying the frontend
 
-PDF uploads are validated for filename/path safety, size, content type and PDF signature. PyMuPDF then checks that the file opens, is not password-protected, is within the page limit and contains extractable text. Scanned/image-only PDFs are rejected with a clear message because OCR is not enabled yet.
+Build a static bundle:
 
-Uploaded PDFs are stored below a hashed owner directory and conversation directory. Metadata is reserved before indexing and marked ready only after parent and child records are written. Deletion removes the source PDF, Chroma child vectors, parent documents and metadata. Thread deletion also clears LangGraph checkpoint rows.
+```bash
+cd frontend
+npm install
+npm run build
+```
 
-SQLite and local Chroma persistence are intended for local/single-instance use. A multi-instance deployment needs shared durable storage, server-side databases, retention controls and a security/privacy review.
+Deploy `frontend/dist` to Vercel, Netlify or Cloudflare Pages. The Vercel SPA rewrite is included in `frontend/vercel.json`. Set `VITE_API_URL` to the FastAPI public origin if the API is hosted separately. See [frontend/README.md](frontend/README.md) for hosting configuration.
 
-## Tests
+The FastAPI service can be deployed separately to a Python container host. Its local SQLite databases, Chroma directories and uploaded PDFs must be placed on durable persistent storage. A multi-instance deployment needs shared storage/database services and a migration to PostgreSQL-backed metadata/checkpoints and object storage.
+
+## Tests and checks
+
+Backend unit tests:
 
 ```bash
 python -m pytest -q
 ```
 
-The unit suite covers identity scoping, SQLite schema migration, thread/document ownership and PDF upload boundary validation. Integration tests against Chroma, the LLM providers and live external APIs are not part of this unit-test command.
+React typecheck and production build:
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+GitHub Actions runs backend tests on Python 3.11/3.12 and builds the React app on pushes and pull requests.
 
 ## Safety and privacy
 
 - Do not upload identifiable patient records or sensitive health information to this demo.
 - Do not rely on generated answers for diagnosis, prescriptions or treatment decisions.
 - Verify important information against the original journal, publisher or regulator source.
-- Never commit `.env`, `.streamlit/secrets.toml`, local databases, vector stores, generated corpora or uploaded PDFs.
-- Before a public multi-user launch, complete a security/privacy review, configure OIDC, move persistent storage off the app filesystem, and add rate limiting and retention controls.
+- Never commit `.env`, local databases, vector stores, generated corpora or uploaded PDFs.
+- Before a public multi-user launch, complete a security/privacy review, configure durable storage, add email verification and password reset, and add rate limits and retention controls.
 
 ## Disclaimer
 
