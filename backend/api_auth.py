@@ -161,3 +161,8 @@ def authenticate_user(email: str, password: str) -> dict:
     if not user or not valid or user["is_active"] is not True:
         raise InvalidCredentials("Email or password is incorrect")
     return user
+
+
+def validate_auth_config() -> None:
+    """Fail during startup when a non-local deployment has no session secret."""
+    _secret()
