@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { api, streamChat } from "../api";
-import type { ChatMessage, Thread, UploadedDocument } from "../types";
+import type { ChatMessage, EvidenceSource, Thread, UploadedDocument } from "../types";
 
 const promptCards = [
   { icon: BookOpen, title: "Explore a research topic", prompt: "Find and summarise recent biomedical research on " },
@@ -28,6 +28,7 @@ export function Workspace() {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [documents, setDocuments] = useState<UploadedDocument[]>([]);
+  const [evidenceSources, setEvidenceSources] = useState<EvidenceSource[]>([]);
   const [draft, setDraft] = useState("");
   const [loadingThreads, setLoadingThreads] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -69,6 +70,7 @@ export function Workspace() {
     setActiveThreadId(thread.id);
     setMessages([]);
     setDocuments([]);
+    setEvidenceSources([]);
     setMobileSidebarOpen(false);
     return thread.id;
   }, []);
@@ -123,6 +125,7 @@ export function Workspace() {
         if (!alive) return;
         setMessages(history);
         setDocuments(files);
+        setEvidenceSources([]);
       })
       .catch((err: unknown) => {
         if (alive) setError(err instanceof Error ? err.message : "Could not load this conversation.");
@@ -159,7 +162,7 @@ export function Workspace() {
         setMessages((current) => current.map((item) =>
           item.id === assistantId ? { ...item, content: item.content + token } : item,
         ));
-      });
+      }, (sources) => setEvidenceSources(sources));
       setMessages((current) => current.map((item) =>
         item.id === assistantId ? { ...item, streaming: false } : item,
       ));
@@ -457,6 +460,24 @@ export function Workspace() {
               </div>
             )}
 
+            {evidenceSources.length > 0 && (
+              <>
+                <div className="context-divider" />
+                <div className="context-section-title">SOURCES IN LAST ANSWER</div>
+                <div className="document-list">
+                  {evidenceSources.map((source) => (
+                    <div className="document-card" key={source.id}>
+                      <div className="document-icon"><BookOpen size={17} /></div>
+                      <div className="document-info">
+                        <strong>{source.id} · {source.title}</strong>
+                        <span>{source.publisher || source.source_type}{source.page ? " · p. " + source.page : ""}{source.pmid ? " · PMID " + source.pmid : ""}{source.nct_id ? " · " + source.nct_id : ""}</span>
+                        {source.url && <a href={source.url} target="_blank" rel="noreferrer">Open source ↗</a>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
             <div className="context-divider" />
             <div className="context-section-title">CONNECTED SOURCES</div>
             <div className="source-row"><span className="source-mark pubmed">P</span><span><strong>PubMed</strong><small>Biomedical literature</small></span><span className="source-state">INTEGRATED</span></div>
