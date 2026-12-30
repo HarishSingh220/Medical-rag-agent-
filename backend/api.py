@@ -259,7 +259,18 @@ def stream_message(thread_id: str, payload: ChatRequest, user: CurrentUser):
             )
             answer = str(final_message.content or "") if final_message else "The assistant did not return a response."
             sources = output.get("evidence_sources", []) or []
-            yield "event: sources\\ndata: " + json.dumps(sources) + "\\n\\n"
+            public_source_fields = (
+                "id", "source_type", "title", "url", "page", "pmid", "nct_id",
+                "publisher", "year", "guideline_id", "guideline_version",
+                "guideline_status", "published_on", "updated_on", "superseded_by",
+            )
+            public_sources = [
+                {key: source.get(key) for key in public_source_fields if source.get(key) is not None}
+                for source in sources
+            ]
+            # Evidence excerpts stay inside the backend for validation; do not send
+            # retrieved text payloads to the browser's source metadata panel.
+            yield "event: sources\\ndata: " + json.dumps(public_sources) + "\\n\\n"
             yield "event: token\\ndata: " + json.dumps({"content": answer}) + "\\n\\n"
             record_thread_message(user["owner_id"], thread_id, question)
             yield "event: done\\ndata: " + json.dumps(output.get("citation_validation", {})) + "\\n\\n"
