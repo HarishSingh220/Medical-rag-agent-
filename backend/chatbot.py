@@ -174,7 +174,7 @@ def _route_instructions(route_type: str) -> str:
     if route_type == "compare":
         return "Use the provided structured study-level comparison table. Compare study design, population, intervention/exposure, comparator, outcomes, main findings and limitations. Do not fill missing fields from prior knowledge. Cite every paper row and each comparative claim. If fewer than two distinct papers are present, state that a reliable comparison cannot be made."
     if route_type == "guideline":
-        return "Use only indexed documents marked as curated medical guidelines and uploaded source documents. State publisher, document title, year and page where present; flag conflicting or absent guidance."
+        return "Use only indexed medical guidelines whose catalogue lifecycle status is current. Include the publisher, version, publication/update date, jurisdiction and page where present. Do not treat review_required, draft, withdrawn or superseded material as current guidance. Flag conflicting versions and missing catalogue metadata; do not silently substitute an older guideline."
     return "Answer from retrieved medical evidence and tool results. Separate established evidence from uncertainty and identify source limitations."
 
 
