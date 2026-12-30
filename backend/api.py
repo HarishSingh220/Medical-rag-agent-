@@ -10,7 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
@@ -351,6 +351,20 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization"],
 )
 app.include_router(router)
+
+
+@app.middleware("http")
+async def verify_browser_origin(request: Request, call_next):
+    # Credentialed cookies need an origin check in addition to CORS. CORS alone
+    # does not stop a browser from sending a forged cross-origin form POST.
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        origin = request.headers.get("origin")
+        if not origin or origin not in origins:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Request origin is not allowed"},
+            )
+    return await call_next(request)
 
 
 @app.on_event("startup")
