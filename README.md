@@ -16,7 +16,7 @@ It is an educational research tool, **not** a medical device and not a substitut
 - Deterministic intent routing: greetings, contextual follow-ups and clearly non-medical software/general-knowledge tasks bypass RAG; biomedical evidence, clinical trials, comparisons and guideline questions use dedicated routes. Ambiguous medical/evidence wording is routed conservatively.
 - ClinicalTrials.gov API v2 search with NCT-linked source references.
 - Docling-first PDF extraction with PyMuPDF fallback.
-- Structured source IDs and per-claim citation screening: every factual sentence/table row must cite an available source, and cited source text must pass a conservative lexical-overlap and numeric-consistency check. Unsupported answers abstain.
+- Structured source IDs and per-claim citation screening: every factual sentence/table row must cite an available source, and cited source text must pass a conservative lexical-overlap and numeric-consistency check. This is a deterministic plausibility screen, not semantic entailment or clinical fact verification. Unsupported answers abstain.
 - Structured paper comparisons covering study design, population, intervention/exposure, comparator, outcomes, findings and limitations; unavailable details remain “Not reported”.
 - Versioned guideline catalogue with publication/update/review dates, jurisdiction, lifecycle status and explicit supersession links. Only verified-current guideline documents are eligible for guideline-only retrieval.
 - PubMed biomedical literature search and OpenFDA drug-label lookup.
