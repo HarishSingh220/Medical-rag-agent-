@@ -112,3 +112,21 @@ def test_development_migration_assigns_legacy_uploads_to_local_owner(tmp_path, m
     with sqlite3.connect(db) as migrated:
         row = migrated.execute("SELECT owner_id FROM documents").fetchone()
     assert row == ("dev:harish-local",)
+
+
+def test_stale_processing_reservation_can_be_reclaimed_after_crash(tmp_path):
+    db = tmp_path / "stale.db"
+    create_thread("user-a", "chat_1", db)
+    payload = dict(
+        owner_id="user-a", thread_id="chat_1", filename="paper.pdf",
+        filepath="uploads/paper.pdf", content_sha256="d" * 64, file_size=100, db_path=db,
+    )
+    assert reserve_document(**payload)
+    with sqlite3.connect(db) as connection:
+        connection.execute(
+            "UPDATE documents SET upload_time=datetime('now', '-2 hours') "
+            "WHERE content_sha256=?",
+            ("d" * 64,),
+        )
+    assert reserve_document(**payload)
+    assert not reserve_document(**payload)
