@@ -121,6 +121,10 @@ def retrieval_node(state: ChatState):
             route_type=state.get("route_type", "research"),
         )
         context, sources = evidence_from_documents(documents)
+        if state.get("route_type") == "compare":
+            from backend.paper_comparison import build_comparison_context
+            comparison, comparison_records = build_comparison_context(documents, sources)
+            context += "\\n\\nStructured study-level comparison (missing fields must remain Not reported):\\n" + comparison
     except Exception:
         logger.exception("Medical retrieval failed for thread %s", state.get("thread_id"))
         context, sources = "", []
@@ -160,7 +164,7 @@ def _route_instructions(route_type: str) -> str:
     if route_type == "clinical_trials":
         return "Summarise the returned ClinicalTrials.gov records. Distinguish recruiting status from study results; a registry record is not proof of efficacy."
     if route_type == "compare":
-        return "Compare distinct retrieved papers in a structured table. Cite each row. Explicitly state when fewer than two distinct papers or key study details are available."
+        return "Use the provided structured study-level comparison table. Compare study design, population, intervention/exposure, comparator, outcomes, main findings and limitations. Do not fill missing fields from prior knowledge. Cite every paper row and each comparative claim. If fewer than two distinct papers are present, state that a reliable comparison cannot be made."
     if route_type == "guideline":
         return "Use only indexed documents marked as curated medical guidelines and uploaded source documents. State publisher, document title, year and page where present; flag conflicting or absent guidance."
     return "Answer from retrieved medical evidence and tool results. Separate established evidence from uncertainty and identify source limitations."
