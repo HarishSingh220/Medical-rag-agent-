@@ -211,8 +211,15 @@ def _claim_items(answer: str) -> list[str]:
         if line.startswith("#"):
             continue
         if line.startswith("|"):
-            # Each table row is one comparison claim; header/separator rows are excluded.
-            if re.search(r"\b(?:paper|study|design|population|intervention|comparator|outcome)\b", line, re.I) and not CITATION_RE.search(line):
+            # Skip only a recognisable Markdown header row; unreferenced data rows
+            # must be reported as uncovered claims.
+            cells = [cell.strip().casefold() for cell in line.strip("|").split("|")]
+            header_cells = {"paper", "source", "study", "study design", "population",
+                            "intervention / exposure", "comparator", "outcomes",
+                            "main findings", "limitations"}
+            if not CITATION_RE.search(line) and cells and cells[0] in {"paper", "source"} and any(
+                cell in header_cells for cell in cells[1:]
+            ):
                 continue
             parts = [line]
         else:
