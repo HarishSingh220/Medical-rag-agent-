@@ -14,6 +14,29 @@ from backend.retrieval import build_medical_parent_retriever, parent_splitter
 from backend.vector_store import medical_store
 
 logger = logging.getLogger(__name__)
+GUIDELINE_CATALOG_PATH = Path(os.getenv("GUIDELINE_CATALOG_PATH", "guidelines/catalog.json"))
+
+
+def _guideline_metadata(filename: str) -> dict:
+    if not GUIDELINE_CATALOG_PATH.is_file():
+        return {}
+    try:
+        entries = json.loads(GUIDELINE_CATALOG_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        logger.exception("Could not read curated guideline catalogue")
+        return {}
+    for item in entries if isinstance(entries, list) else []:
+        if Path(str(item.get("filename", ""))).stem.casefold() == Path(filename).stem.casefold():
+            return {
+                "category": "medical_guideline",
+                "source_type": "clinical_guideline",
+                "source_title": item.get("title") or filename,
+                "publisher": item.get("publisher", ""),
+                "year": item.get("year"),
+                "url": item.get("url", ""),
+                "guideline_id": item.get("id", ""),
+            }
+    return {}
 
 
 def _parent_id(document: Document) -> str:
@@ -94,6 +117,9 @@ def ingest_medical_directory(
                                 "filename": pdf_path.name,
                                 "page": page_number,
                                 "category": "medical_reference",
+                                "source_title": pdf_path.name,
+                                "source_type": "medical_reference",
+                                **_guideline_metadata(pdf_path.name),
                             },
                         ))
         except Exception:
