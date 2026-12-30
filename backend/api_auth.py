@@ -34,7 +34,7 @@ class EmailAlreadyRegistered(ValueError):
 def _secret() -> bytes:
     secret = os.getenv("AUTH_SECRET", "").strip()
     if not secret:
-        if os.getenv("APP_ENV", "development").lower() in {"development", "dev", "local"}:
+        if os.getenv("APP_ENV", "production").lower() in {"development", "dev", "local"}:
             secret = "LOCAL-ONLY-CHANGE-ME-MEDASSIST-AUTH-SECRET"
         else:
             raise RuntimeError("AUTH_SECRET must be configured in production")
