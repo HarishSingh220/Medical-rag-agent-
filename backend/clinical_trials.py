@@ -84,6 +84,7 @@ def trial_sources(studies: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "url": study.get("url") or "",
             "nct_id": study.get("nct_id"),
             "publisher": "ClinicalTrials.gov",
+            "evidence_text": " ".join(str(study.get(field) or "") for field in ("title", "status", "phase", "study_type", "sponsor", "summary", "conditions", "interventions", "primary_outcomes")),
             "year": None,
             "page": None,
         })
