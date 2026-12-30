@@ -40,6 +40,24 @@ _NON_MEDICAL_SIGNALS = re.compile(
     r"write an email|resume|cover letter|poem|joke|recipe|travel itinerary|"
     r"weather forecast|football|cricket|basketball)\b", re.I
 )
+_EXPLICIT_SOFTWARE_REQUEST = re.compile(
+    r"\\b(?:(?:write|debug|fix|implement|build|create|optimize|refactor|"
+    r"explain|review|test|run|use)\\b.{0,55}\\b(?:code|script|query|function|"
+    r"class|endpoint|schema|component|api|sql|python|javascript|typescript)|"
+    r"(?:sql query|database schema|python script|react component|api endpoint))\\b", re.I
+)
+_STRONG_MEDICAL_INTENT = re.compile(
+    r"\\b(?:diagnos(?:e|is|tic)|treat(?:ment)?|prescrib(?:e|ing|ed)|"
+    r"dosage|dose|medication|drug interaction|side effect|adverse event|"
+    r"symptom|prognosis|therapy|clinical outcome|mortality|infection|"
+    r"cancer|diabetes|hypertension|sepsis|vaccine|screening)\\b", re.I
+)
+_GENERAL_KNOWLEDGE = re.compile(
+    r"\\b(?:photosynthesis|gravity|newton'?s laws?|capital of|world war|"
+    r"history of (?:rome|ancient egypt|the internet)|calculus|geometry|"
+    r"basic algebra|economic inflation|supply and demand|"
+    r"who was (?:einstein|shakespeare)|capitalism|democracy)\\b", re.I
+)
 _NON_MEDICAL_TASK_VERBS = re.compile(
     r"\b(?:debug|implement|refactor|compile|execute|format|write code|"
     r"fix this function|explain this algorithm|solve this leetcode)\b", re.I
@@ -102,6 +120,12 @@ def classify_query(query: str) -> RouteDecision:
     if _META.fullmatch(text) or _PRIOR_TURN_TRANSFORM.search(text):
         return _decision("direct", "conversation_meta", 0.99)
 
+    # Explicit software-building tasks are direct-answer work even when their
+    # product happens to serve a hospital or patients. Strong clinical asks
+    # (e.g. dosage, treatment or symptoms) still take the evidence route.
+    if _EXPLICIT_SOFTWARE_REQUEST.search(text) and not _STRONG_MEDICAL_INTENT.search(text):
+        return _decision("direct", "explicit_software_task", 0.94)
+
     medical_signal = bool(_MEDICAL_SIGNALS.search(text) or _EVIDENCE_SIGNALS.search(text))
     guideline_signal = bool(_GUIDELINE.search(text))
     trial_signal = bool(_TRIALS.search(text))
@@ -120,6 +144,8 @@ def classify_query(query: str) -> RouteDecision:
     # are not enough to bypass medical retrieval.
     if _NON_MEDICAL_SIGNALS.search(text) or _NON_MEDICAL_TASK_VERBS.search(text):
         return _decision("direct", "explicit_non_medical_task", 0.96)
+    if _GENERAL_KNOWLEDGE.search(text):
+        return _decision("direct", "general_knowledge_request", 0.90)
 
     if _COMPARE.search(text) and re.search(
         r"\b(?:papers?|studies|trials?|articles?|clinical evidence)\b", text, re.I
