@@ -109,9 +109,12 @@ def build_comparison_context(
 ) -> tuple[str, list[dict[str, str]]]:
     """Group retrieved chunks by paper, extract fields, and return a comparison table."""
     source_by_identity: dict[tuple[str, str], str] = {}
+    source_by_title: dict[str, str] = {}
     for source in sources:
         identity = _source_identity(source)
-        source_by_identity.setdefault(identity, str(source.get("id") or ""))
+        source_id = str(source.get("id") or "")
+        source_by_identity.setdefault(identity, source_id)
+        source_by_title.setdefault(identity[0], source_id)
 
     grouped: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
     for document in documents:
@@ -129,7 +132,7 @@ def build_comparison_context(
         text = "\n\n".join(entry["parts"])
         fields = extract_study_fields(text, entry["metadata"])
         records.append({
-            "source_id": source_by_identity.get(identity, ""),
+            "source_id": source_by_identity.get(identity) or source_by_title.get(identity[0], ""),
             "title": identity[0],
             **fields,
         })
