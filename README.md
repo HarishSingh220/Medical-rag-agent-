@@ -107,6 +107,19 @@ uvicorn backend.api_main:app --reload --host 0.0.0.0 --port 8000
 
 API health check: `http://localhost:8000/health`
 
+### Optional: Run the API in Docker with persistent storage
+
+The repository includes `Dockerfile.api` and `docker-compose.yml`. After creating `.env`, run:
+
+```powershell
+docker compose up --build -d
+docker compose exec api python -m backend.process_medical_data
+```
+
+The second command builds the built-in reference corpus inside the container. SQLite files, uploaded PDFs, Chroma indexes, the generated BM25 corpus and downloaded embedding-model cache live on the named `medassist-data` volume and survive container restarts. Do not run the corpus rebuild on every restart; run it when you add or replace reference PDFs.
+
+Stop the local API with `docker compose down`. The named volume is retained; `docker compose down -v` deletes it and all persisted application data.
+
 ### 2. Start the React frontend
 
 In another terminal:
@@ -141,6 +154,11 @@ The Vite development server proxies `/api` and `/health` to `http://localhost:80
 | `UPLOAD_DIR` | Private local PDF storage root |
 | `MAX_UPLOAD_BYTES` | Per-PDF upload limit (default 25 MiB) |
 | `MAX_PDF_PAGES` | Per-PDF page limit (default 500) |
+| `MAX_UPLOAD_FILES` | Number of PDFs accepted in one request (default 5) |
+| `MAX_TOTAL_UPLOAD_BYTES` | Aggregate request upload limit (default 50 MiB) |
+| `MEDICAL_VECTOR_DIR` / `UPLOADED_VECTOR_DIR` | Persistent Chroma collection directories |
+| `MEDICAL_PARENTS_DB_URL` / `UPLOADED_PARENTS_DB_URL` | Parent-document SQLStore database URLs |
+| `MEDICAL_CHUNKS_PATH` | Generated JSONL corpus used by BM25
 
 Supported model providers are `openai` and `groq`. Configure the matching API key. PubMed search requires `NCBI_EMAIL`; the NCBI API key is optional. Keep the embedding model consistent with existing Chroma indexes; changing it requires rebuilding the indexes.
 
@@ -164,7 +182,7 @@ npm run build
 
 Deploy `frontend/dist` to Vercel, Netlify or Cloudflare Pages. The Vercel SPA rewrite is included in `frontend/vercel.json`. Set `VITE_API_URL` to the FastAPI public origin if the API is hosted separately. See [frontend/README.md](frontend/README.md) for hosting configuration.
 
-The FastAPI service can be deployed separately to a Python container host. Its local SQLite databases, Chroma directories and uploaded PDFs must be placed on durable persistent storage. A multi-instance deployment needs shared storage/database services and a migration to PostgreSQL-backed metadata/checkpoints and object storage.
+The FastAPI service can be deployed separately to a Python container host using `Dockerfile.api`. Configure the required secrets and exact frontend origin, and attach a durable disk/volume at `/var/lib/medassist` (or override the configured storage paths). Its SQLite databases, Chroma directories, uploaded PDFs, BM25 corpus and Hugging Face model cache must be placed on durable persistent storage. A multi-instance deployment needs shared storage/database services and a migration to PostgreSQL-backed metadata/checkpoints and object storage.
 
 ## Tests and checks
 
@@ -182,7 +200,7 @@ npm install
 npm run build
 ```
 
-GitHub Actions runs backend tests on Python 3.11/3.12 and builds the React app on pushes and pull requests.
+GitHub Actions runs backend unit and route tests on Python 3.11/3.12 (including session handling and ownership checks) and runs the React TypeScript check plus production Vite build on frontend changes.
 
 ## Safety and privacy
 
