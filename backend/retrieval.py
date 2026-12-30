@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -25,8 +26,8 @@ logger = logging.getLogger(__name__)
 parent_splitter = RecursiveCharacterTextSplitter(chunk_size=1500, chunk_overlap=200)
 child_splitter = RecursiveCharacterTextSplitter(chunk_size=300, chunk_overlap=50)
 
-medical_engine = create_engine("sqlite:///medical_parents.db")
-uploaded_engine = create_engine("sqlite:///uploaded_parents.db")
+medical_engine = create_engine(os.getenv("MEDICAL_PARENTS_DB_URL", "sqlite:///medical_parents.db"))
+uploaded_engine = create_engine(os.getenv("UPLOADED_PARENTS_DB_URL", "sqlite:///uploaded_parents.db"))
 medical_sql_store = SQLStore(namespace="medical_parents", engine=medical_engine)
 medical_sql_store.create_schema()
 medical_parent_store = create_kv_docstore(medical_sql_store)
@@ -35,9 +36,9 @@ uploaded_sql_store.create_schema()
 uploaded_parent_store = create_kv_docstore(uploaded_sql_store)
 
 
-def _load_medical_chunks(path="medical_chunks.jsonl"):
+def _load_medical_chunks(path=None):
     """Load generated BM25 corpus as JSONL rather than unsafe pickle."""
-    corpus = Path(path)
+    corpus = Path(path or os.getenv("MEDICAL_CHUNKS_PATH", "medical_chunks.jsonl"))
     if not corpus.is_file():
         logger.warning("BM25 corpus missing. Run python -m backend.process_medical_data.")
         return []
