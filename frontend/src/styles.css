@@ -158,6 +158,8 @@ a { color: inherit; text-decoration: none; }
 .breadcrumb strong { color: #34475a; font-weight: 700; }
 .online-status { display: flex; align-items: center; gap: 7px; color: #6f8490; font-size: 10px; }
 .online-status span { width: 6px; height: 6px; border-radius: 50%; background: #25b49a; box-shadow: 0 0 0 3px rgba(37,180,154,.1); }
+.online-status.offline span { background: #d87979; box-shadow: 0 0 0 3px rgba(216,121,121,.12); }
+.online-status.offline { color: #a26f6f; }
 .topbar-divider { width: 1px; height: 23px; background: #e8edf0; }
 .topbar-avatar { width: 29px; height: 29px; border-radius: 50%; color: #236d67; background: #ddf3ee; }
 .workspace-content { min-height: 0; flex: 1; display: flex; }
