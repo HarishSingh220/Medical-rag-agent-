@@ -10,6 +10,13 @@ medagent/
 !.env.example
 .streamlit/secrets.toml
 
+# Node / frontend build outputs
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
 # Local databases and generated storage
 *.db
 *.db-shm
