@@ -1,9 +1,11 @@
+import json
 from types import SimpleNamespace
 
 from backend.paper_comparison import (
     NOT_REPORTED,
     build_comparison_context,
     extract_study_fields,
+    documents_from_tool_messages,
 )
 
 
@@ -68,3 +70,35 @@ def test_single_paper_does_not_claim_a_comparison():
     table, records = build_comparison_context(docs, [])
     assert len(records) == 1
     assert "Fewer than two distinct source documents" in table
+
+
+def test_pubmed_tool_abstracts_are_converted_to_comparison_documents():
+    payload = {
+        "papers": [
+            {
+                "title": "Trial A",
+                "url": "https://pubmed.ncbi.nlm.nih.gov/1/",
+                "journal": "Journal A",
+                "publication_date": "2024",
+                "abstract": "Study design: Randomized controlled trial\\nPopulation: Adults with diabetes\\nIntervention: Drug A\\nComparator: Placebo\\nOutcomes: HbA1c at 12 weeks",
+            },
+            {
+                "title": "Trial B",
+                "url": "https://pubmed.ncbi.nlm.nih.gov/2/",
+                "journal": "Journal B",
+                "publication_date": "2025",
+                "abstract": "Study design: Prospective cohort study\\nPopulation: Adults with diabetes\\nIntervention: Lifestyle programme\\nComparator: Usual care\\nOutcomes: Cardiovascular events",
+            },
+        ]
+    }
+    message = SimpleNamespace(type="tool", name="pubmed_search", content=json.dumps(payload))
+    documents = documents_from_tool_messages([message])
+    sources = [
+        {"id":"S1","title":"Trial A","url":"https://pubmed.ncbi.nlm.nih.gov/1/"},
+        {"id":"S2","title":"Trial B","url":"https://pubmed.ncbi.nlm.nih.gov/2/"},
+    ]
+    table, records = build_comparison_context(documents, sources)
+    assert len(records) == 2
+    assert "Randomized controlled trial" in table
+    assert "Prospective cohort study" in table
+    assert "[S1]" in table and "[S2]" in table
