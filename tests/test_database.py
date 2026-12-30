@@ -130,3 +130,28 @@ def test_stale_processing_reservation_can_be_reclaimed_after_crash(tmp_path):
         )
     assert reserve_document(**payload)
     assert not reserve_document(**payload)
+
+
+def test_thread_metadata_updates_without_loading_conversation_graph(tmp_path):
+    from backend.database import list_thread_metadata, record_thread_message
+
+    db = tmp_path / "thread-metadata.db"
+    assert create_thread("user-a", "chat_metadata", db)
+    before = list_thread_metadata("user-a", db)
+    assert before[0]["thread_id"] == "chat_metadata"
+    assert before[0]["title"] is None
+    assert before[0]["message_count"] == 0
+
+    assert record_thread_message(
+        "user-a", "chat_metadata", "  Compare recent   research on asthma  ", db
+    )
+    after = list_thread_metadata("user-a", db)
+    assert after[0]["title"] == "Compare recent research on asthma"
+    assert after[0]["message_count"] == 2
+    assert after[0]["updated_at"] is not None
+
+    assert record_thread_message("user-a", "chat_metadata", "A follow-up question", db)
+    updated = list_thread_metadata("user-a", db)
+    assert updated[0]["title"] == "Compare recent research on asthma"
+    assert updated[0]["message_count"] == 4
+    assert not record_thread_message("user-b", "chat_metadata", "Private", db)
