@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
-  Activity, ArrowDown, ArrowUpRight, BookOpen, Check, CheckCircle2, ChevronDown,
+  Activity, ArrowUpRight, BookOpen, Check, CheckCircle2,
   CircleHelp, FilePlus2, FileText, FlaskConical, FolderOpen, LogOut, Menu,
   MessageSquare, MoreHorizontal, Plus, Search, Send, ShieldCheck, Sparkles,
-  Stethoscope, Trash2, UploadCloud, X, Zap,
+  Stethoscope, Trash2, UploadCloud, X,
 } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { api, streamChat } from "../api";
