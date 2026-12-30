@@ -13,6 +13,11 @@ It is an educational research tool, **not** a medical device and not a substitut
 - LangGraph chat streaming over Server-Sent Events.
 - PDF upload, indexing status, document management and conversation deletion.
 - Parent/child retrieval, dense Chroma search, BM25, multi-query expansion and cross-encoder reranking.
+- Deterministic query routing: greetings and non-medical requests bypass RAG; medical evidence, comparisons, guideline questions and clinical-trial searches use dedicated evidence routes.
+- ClinicalTrials.gov API v2 search with NCT-linked source references.
+- Docling-first PDF extraction with PyMuPDF fallback.
+- Structured source IDs, citation-reference validation and abstention when evidence is missing or citations are invalid.
+- Curated guideline allow-list in `guidelines/catalog.json`; only matching locally indexed PDFs are eligible for guideline-only retrieval.
 - PubMed biomedical literature search and OpenFDA drug-label lookup.
 - Responsive layout with a dedicated research-context panel.
 
@@ -90,7 +95,9 @@ python -m pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ```
 
-Add your provider keys to `.env`. The example configures `APP_ENV=development` and the local frontend origin. The API uses a local-only fallback session secret when `AUTH_SECRET` is blank in development; set a unique random secret of at least 32 characters for any non-local deployment.
+Add your provider keys to `.env`. Docling model assets download on first PDF conversion and may take several minutes on a CPU-only laptop. Set `MEDASSIST_PDF_EXTRACTOR=pymupdf` to use the lighter legacy parser, or `DOCLING_STRICT=true` to fail rather than falling back. The example configures `APP_ENV=development` and the local frontend origin. The API uses a local-only fallback session secret when `AUTH_SECRET` is blank in development; set a unique random secret of at least 32 characters for any non-local deployment.
+
+To index a curated guideline, obtain the PDF from its publisher, check its licence and current version, place it under `medical_data/` using the exact filename in `guidelines/catalog.json`, then rebuild the corpus. The repository does not redistribute guideline PDFs.
 
 Build the built-in medical corpus from permitted source PDFs:
 
