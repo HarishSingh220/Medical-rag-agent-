@@ -14,29 +14,14 @@ from backend.retrieval import build_medical_parent_retriever, parent_splitter
 from backend.vector_store import medical_store
 
 logger = logging.getLogger(__name__)
-GUIDELINE_CATALOG_PATH = Path(os.getenv("GUIDELINE_CATALOG_PATH", "guidelines/catalog.json"))
-
-
 def _guideline_metadata(filename: str) -> dict:
-    if not GUIDELINE_CATALOG_PATH.is_file():
-        return {}
+    """Attach catalogue version and lifecycle fields to an indexed guideline PDF."""
+    from backend.guidelines import guideline_metadata_for_file
     try:
-        entries = json.loads(GUIDELINE_CATALOG_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        logger.exception("Could not read curated guideline catalogue")
+        return guideline_metadata_for_file(filename)
+    except ValueError:
+        logger.exception("Guideline catalogue validation failed; indexing without curated status")
         return {}
-    for item in entries if isinstance(entries, list) else []:
-        if Path(str(item.get("filename", ""))).stem.casefold() == Path(filename).stem.casefold():
-            return {
-                "category": "medical_guideline",
-                "source_type": "clinical_guideline",
-                "source_title": item.get("title") or filename,
-                "publisher": item.get("publisher", ""),
-                "year": item.get("year"),
-                "url": item.get("url", ""),
-                "guideline_id": item.get("id", ""),
-            }
-    return {}
 
 
 def _parent_id(document: Document) -> str:
