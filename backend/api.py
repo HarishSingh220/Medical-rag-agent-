@@ -30,7 +30,8 @@ from backend.database import (
     delete_thread_record,
     init_database,
     list_documents,
-    list_threads,
+    list_thread_metadata,
+    record_thread_message,
     thread_belongs_to_owner,
 )
 
@@ -190,25 +191,18 @@ def _serialise_message(message) -> dict | None:
 
 @router.get("/threads")
 def get_threads(user: CurrentUser):
-    threads = []
-    for thread_id in list_threads(user["owner_id"]):
-        try:
-            state = _get_chatbot().get_state(config={"configurable": {"thread_id": thread_id}})
-            messages = [
-                item for item in (_serialise_message(message) for message in state.values.get("messages", []))
-                if item is not None
-            ]
-            first_question = next((item["content"] for item in messages if item["role"] == "user"), "New research")
-            threads.append({
-                "id": thread_id,
-                "title": first_question[:64],
-                "updatedAt": None,
-                "messageCount": len(messages),
-            })
-        except Exception:
-            logger.exception("Could not load conversation metadata for %s", thread_id)
-            threads.append({"id": thread_id, "title": "Research conversation", "updatedAt": None, "messageCount": 0})
-    return {"threads": threads}
+    # Conversation lists are backed by lightweight SQLite metadata. Do not
+    # initialise LangGraph, embeddings or rerankers merely to render the sidebar.
+    rows = list_thread_metadata(user["owner_id"])
+    return {"threads": [
+        {
+            "id": row["thread_id"],
+            "title": row.get("title") or f"Research {row['thread_id'][-6:]}",
+            "updatedAt": row.get("updated_at"),
+            "messageCount": int(row.get("message_count") or 0),
+        }
+        for row in rows
+    ]}
 
 
 @router.post("/threads", status_code=201)
@@ -263,6 +257,7 @@ def stream_message(thread_id: str, payload: ChatRequest, user: CurrentUser):
                     continue
                 if isinstance(chunk, AIMessage) and isinstance(chunk.content, str) and chunk.content:
                     yield "event: token\ndata: " + json.dumps({"content": chunk.content}) + "\n\n"
+            record_thread_message(user["owner_id"], thread_id, question)
             yield "event: done\ndata: {}\n\n"
         except Exception:
             logger.exception("Chat stream failed for thread %s", thread_id)
