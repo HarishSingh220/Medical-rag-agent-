@@ -32,6 +32,7 @@ def _connection(db_path: str | Path | None = None) -> Iterator[sqlite3.Connectio
             with _SCHEMA_LOCK:
                 if key not in _SCHEMA_READY:
                     _ensure_schema(connection)
+                    connection.commit()
                     _SCHEMA_READY.add(key)
         yield connection
         connection.commit()
