@@ -17,12 +17,6 @@ const promptCards = [
   { icon: FileText, title: "Understand a paper", prompt: "Explain the key findings, methodology and limitations of my uploaded paper." },
 ];
 
-function shortDate(value: string | null) {
-  if (!value) return "Recent";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Recent" : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
 function fileSize(value: number | null) {
   if (!value) return "PDF document";
   return value >= 1024 * 1024 ? `${(value / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(value / 1024))} KB`;
@@ -69,7 +63,7 @@ export function Workspace() {
   }, []);
 
   const createConversation = useCallback(async () => {
-    const { thread } = await api.createThread();
+    const thread = await api.createThread();
     setThreads((current) => [thread, ...current]);
     setActiveThreadId(thread.id);
     setMessages([]);
@@ -90,8 +84,8 @@ export function Workspace() {
         } else {
           const created = await api.createThread();
           if (!alive) return;
-          setThreads([created.thread]);
-          setActiveThreadId(created.thread.id);
+          setThreads([created]);
+          setActiveThreadId(created.id);
         }
       } catch (err) {
         if (alive) setError(err instanceof Error ? err.message : "Could not load your conversations.");
@@ -135,8 +129,7 @@ export function Workspace() {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
     setError("");
-    let threadId = activeThreadId;
-    if (!threadId) threadId = await createConversation();
+    const threadId = activeThreadId ?? await createConversation();
 
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content: trimmed };
     const assistantId = crypto.randomUUID();
