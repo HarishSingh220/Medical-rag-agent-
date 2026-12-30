@@ -237,32 +237,35 @@ def stream_message(thread_id: str, payload: ChatRequest, user: CurrentUser):
         raise HTTPException(status_code=422, detail="Message cannot be empty")
 
     def events():
-        from langchain_core.messages import AIMessage
-        config = {
-            "configurable": {"thread_id": thread_id},
-            "metadata": {"thread_id": thread_id, "owner_id": user["owner_id"]},
-            "run_name": "react_medassist_chat",
-        }
         try:
-            for chunk, metadata in _get_chatbot().stream(
+            yield "event: status\\ndata: " + json.dumps({"message": "Routing your question and gathering relevant evidence."}) + "\\n\\n"
+            output = _get_chatbot().invoke(
                 {
                     "messages": [{"role": "user", "content": question}],
                     "question": question,
                     "thread_id": thread_id,
                     "owner_id": user["owner_id"],
                 },
-                config=config,
-                stream_mode="messages",
-            ):
-                if metadata.get("langgraph_node") != "chat_node":
-                    continue
-                if isinstance(chunk, AIMessage) and isinstance(chunk.content, str) and chunk.content:
-                    yield "event: token\ndata: " + json.dumps({"content": chunk.content}) + "\n\n"
+                config={
+                    "configurable": {"thread_id": thread_id},
+                    "metadata": {"thread_id": thread_id, "owner_id": user["owner_id"]},
+                    "run_name": "react_medassist_chat",
+                },
+            )
+            from langchain_core.messages import AIMessage
+            final_message = next(
+                (message for message in reversed(output.get("messages", [])) if isinstance(message, AIMessage)),
+                None,
+            )
+            answer = str(final_message.content or "") if final_message else "The assistant did not return a response."
+            sources = output.get("evidence_sources", []) or []
+            yield "event: sources\\ndata: " + json.dumps(sources) + "\\n\\n"
+            yield "event: token\\ndata: " + json.dumps({"content": answer}) + "\\n\\n"
             record_thread_message(user["owner_id"], thread_id, question)
-            yield "event: done\ndata: {}\n\n"
+            yield "event: done\\ndata: " + json.dumps(output.get("citation_validation", {})) + "\\n\\n"
         except Exception:
-            logger.exception("Chat stream failed for thread %s", thread_id)
-            yield "event: error\ndata: " + json.dumps({"message": "The assistant could not complete this response. Please try again."}) + "\n\n"
+            logger.exception("Chat request failed for thread %s", thread_id)
+            yield "event: error\\ndata: " + json.dumps({"message": "The assistant could not complete this response. Check the backend log and try again."}) + "\\n\\n"
 
     return StreamingResponse(
         events(),
@@ -273,7 +276,6 @@ def stream_message(thread_id: str, payload: ChatRequest, user: CurrentUser):
             "X-Accel-Buffering": "no",
         },
     )
-
 
 def _public_document(document: dict) -> dict:
     return {

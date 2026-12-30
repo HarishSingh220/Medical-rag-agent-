@@ -88,7 +88,9 @@ else:
 medical_ensemble_mq = MultiQueryRetriever.from_llm(retriever=medical_ensemble_base, llm=llm2)
 
 
-def get_uploaded_parent_retriever(thread_id: str, owner_id: str | None = None):
+def get_uploaded_parent_retriever(
+    thread_id: str, owner_id: str | None = None, *, top_k: int = 3
+):
     metadata_filter = {"thread_id": thread_id}
     if owner_id:
         metadata_filter = {"$and": [{"thread_id": thread_id}, {"owner_id": owner_id}]}
@@ -99,20 +101,42 @@ def get_uploaded_parent_retriever(thread_id: str, owner_id: str | None = None):
         parent_splitter=parent_splitter,
         search_type="mmr",
         search_kwargs={
-            "k": 3, "fetch_k": 20, "lambda_mult": 0.5, "filter": metadata_filter
+            "k": top_k, "fetch_k": max(20, top_k * 4), "lambda_mult": 0.5,
+            "filter": metadata_filter,
         },
     )
 
 
-@lru_cache(maxsize=1)
-def _reranker():
+def build_guideline_retriever():
+    """Retrieve only locally indexed, curated guideline PDFs."""
+    return ParentDocumentRetriever(
+        vectorstore=medical_store,
+        docstore=medical_parent_store,
+        child_splitter=child_splitter,
+        parent_splitter=parent_splitter,
+        search_type="mmr",
+        search_kwargs={
+            "k": 6, "fetch_k": 24, "lambda_mult": 0.5,
+            "filter": {"category": "medical_guideline"},
+        },
+    )
+
+
+@lru_cache(maxsize=2)
+def _reranker(top_n: int = 3):
     model = HuggingFaceCrossEncoder(model_name="BAAI/bge-reranker-base")
-    return CrossEncoderReranker(model=model, top_n=3)
+    return CrossEncoderReranker(model=model, top_n=top_n)
 
 
-def retrieve(query: str, thread_id: str, owner_id: str | None = None):
-    uploaded = get_uploaded_parent_retriever(thread_id, owner_id).invoke(query)
-    medical = medical_ensemble_mq.invoke(query)
+def retrieve(
+    query: str, thread_id: str, owner_id: str | None = None, *, route_type: str = "research"
+):
+    top_k = 8 if route_type == "compare" else 3
+    uploaded = get_uploaded_parent_retriever(thread_id, owner_id, top_k=top_k).invoke(query)
+    if route_type == "guideline":
+        medical = build_guideline_retriever().invoke(query)
+    else:
+        medical = medical_ensemble_mq.invoke(query)
     seen, candidates = set(), []
     for document in uploaded + medical:
         document_id = document.metadata.get("doc_id")
@@ -122,4 +146,4 @@ def retrieve(query: str, thread_id: str, owner_id: str | None = None):
         if document_id not in seen:
             seen.add(document_id)
             candidates.append(document)
-    return _reranker().compress_documents(candidates, query) if candidates else []
+    return _reranker(top_k).compress_documents(candidates, query) if candidates else []
