@@ -284,7 +284,11 @@ def get_user_by_email(email: str, db_path=None) -> dict | None:
             "FROM users WHERE email=? COLLATE NOCASE",
             (email.strip().lower(),),
         ).fetchone()
-        return dict(row) if row else None
+        if not row:
+            return None
+        user = dict(row)
+        user["is_active"] = bool(user["is_active"])
+        return user
 
 
 def get_user(user_id: str, db_path=None) -> dict | None:
