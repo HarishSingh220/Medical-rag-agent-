@@ -67,6 +67,29 @@ def _ensure_schema(connection: sqlite3.Connection) -> None:
             upload_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            user_id TEXT PRIMARY KEY,
+            email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            full_name TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS auth_sessions (
+            session_id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            expires_at INTEGER NOT NULL,
+            revoked INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
+        )
+    """)
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id, expires_at)"
+    )
 
     columns = {row[1] for row in connection.execute("PRAGMA table_info(documents)")}
     migrations = {
@@ -240,3 +263,70 @@ def delete_thread_record(owner_id: str, thread_id: str, db_path=None) -> bool:
             "DELETE FROM threads WHERE thread_id=? AND owner_id=?", (thread_id, owner_id)
         )
         return cursor.rowcount > 0
+
+
+
+def create_user(email: str, full_name: str, password_hash: str, db_path=None) -> dict:
+    import uuid
+    user_id = uuid.uuid4().hex
+    with _connection(db_path) as connection:
+        connection.execute(
+            "INSERT INTO users(user_id, email, full_name, password_hash) VALUES (?, ?, ?, ?)",
+            (user_id, email.strip().lower(), full_name.strip(), password_hash),
+        )
+    return get_user(user_id, db_path)
+
+
+def get_user_by_email(email: str, db_path=None) -> dict | None:
+    with _connection(db_path) as connection:
+        row = connection.execute(
+            "SELECT user_id, email, full_name, password_hash, is_active "
+            "FROM users WHERE email=? COLLATE NOCASE",
+            (email.strip().lower(),),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def get_user(user_id: str, db_path=None) -> dict | None:
+    with _connection(db_path) as connection:
+        row = connection.execute(
+            "SELECT user_id, email, full_name, is_active, created_at "
+            "FROM users WHERE user_id=?",
+            (user_id,),
+        ).fetchone()
+        if not row:
+            return None
+        user = dict(row)
+        user["is_active"] = bool(user["is_active"])
+        return user
+
+
+def create_auth_session(session_id: str, user_id: str, expires_at: int, db_path=None) -> None:
+    with _connection(db_path) as connection:
+        connection.execute(
+            "INSERT INTO auth_sessions(session_id, user_id, expires_at) VALUES (?, ?, ?)",
+            (session_id, user_id, expires_at),
+        )
+
+
+def get_auth_session(session_id: str, db_path=None) -> dict | None:
+    with _connection(db_path) as connection:
+        row = connection.execute(
+            "SELECT session_id, user_id, expires_at, revoked "
+            "FROM auth_sessions WHERE session_id=?",
+            (session_id,),
+        ).fetchone()
+        if not row:
+            return None
+        session = dict(row)
+        session["revoked"] = bool(session["revoked"])
+        session["expires_at"] = int(session["expires_at"])
+        return session
+
+
+def revoke_auth_session(session_id: str, db_path=None) -> None:
+    with _connection(db_path) as connection:
+        connection.execute(
+            "UPDATE auth_sessions SET revoked=1 WHERE session_id=?",
+            (session_id,),
+        )
