@@ -27,10 +27,10 @@ def extract_pdf_pages(content: bytes, filename: str, metadata: dict) -> tuple[li
     if extractor == "docling":
         try:
             from docling.document_converter import DocumentConverter
-            with tempfile.NamedTemporaryFile(suffix=".pdf") as tmp:
-                tmp.write(content)
-                tmp.flush()
-                converted = DocumentConverter().convert(Path(tmp.name))
+            with tempfile.TemporaryDirectory() as directory:
+                source_path = Path(directory) / "upload.pdf"
+                source_path.write_bytes(content)
+                converted = DocumentConverter().convert(source_path)
                 markdown = converted.document.export_to_markdown().strip()
             if markdown:
                 return [Document(page_content=markdown, metadata={
