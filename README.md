@@ -13,11 +13,12 @@ It is an educational research tool, **not** a medical device and not a substitut
 - LangGraph chat streaming over Server-Sent Events.
 - PDF upload, indexing status, document management and conversation deletion.
 - Parent/child retrieval, dense Chroma search, BM25, multi-query expansion and cross-encoder reranking.
-- Deterministic query routing: greetings and non-medical requests bypass RAG; medical evidence, comparisons, guideline questions and clinical-trial searches use dedicated evidence routes.
+- Deterministic intent routing: greetings, contextual follow-ups and clearly non-medical software/general-knowledge tasks bypass RAG; biomedical evidence, clinical trials, comparisons and guideline questions use dedicated routes. Ambiguous medical/evidence wording is routed conservatively.
 - ClinicalTrials.gov API v2 search with NCT-linked source references.
 - Docling-first PDF extraction with PyMuPDF fallback.
-- Structured source IDs, citation-reference validation and abstention when evidence is missing or citations are invalid.
-- Curated guideline allow-list in `guidelines/catalog.json`; only matching locally indexed PDFs are eligible for guideline-only retrieval.
+- Structured source IDs and per-claim citation screening: every factual sentence/table row must cite an available source, and cited source text must pass a conservative lexical-overlap and numeric-consistency check. Unsupported answers abstain.
+- Structured paper comparisons covering study design, population, intervention/exposure, comparator, outcomes, findings and limitations; unavailable details remain “Not reported”.
+- Versioned guideline catalogue with publication/update/review dates, jurisdiction, lifecycle status and explicit supersession links. Only verified-current guideline documents are eligible for guideline-only retrieval.
 - PubMed biomedical literature search and OpenFDA drug-label lookup.
 - Responsive layout with a dedicated research-context panel.
 
@@ -56,6 +57,12 @@ backend/
   process_medical_data.py  # Build the trusted local reference corpus
   process_uploaded_docs.py # Validated upload, indexing and deletion
   retrieval.py             # Hybrid and parent-document retrieval
+  query_router.py          # Conditional retrieval intent classifier
+  paper_comparison.py      # Structured study-level comparison extraction
+  citations.py             # Source IDs and per-claim citation screening
+  guidelines.py            # Catalogue validation, versions and supersession
+  clinical_trials.py       # ClinicalTrials.gov API v2 search
+  docling_extractor.py     # Docling-first PDF extraction
   vector_store.py          # Persistent Chroma collections
 frontend/
   src/
@@ -168,9 +175,12 @@ The Vite development server proxies `/api` and `/health` to `http://localhost:80
 | `MAX_TOTAL_UPLOAD_BYTES` | Aggregate request upload limit (default 50 MiB) |
 | `MEDICAL_VECTOR_DIR` / `UPLOADED_VECTOR_DIR` | Persistent Chroma collection directories |
 | `MEDICAL_PARENTS_DB_URL` / `UPLOADED_PARENTS_DB_URL` | Parent-document SQLStore database URLs |
-| `MEDICAL_CHUNKS_PATH` | Generated JSONL corpus used by BM25
+| `MEDICAL_CHUNKS_PATH` | Generated JSONL corpus used by BM25 |
+| `GUIDELINE_CATALOG_PATH` | Versioned guideline allow-list (default `guidelines/catalog.json`) |
+| `MEDASSIST_PDF_EXTRACTOR` | `docling` (default) or `pymupdf` |
+| `DOCLING_STRICT` | Fail upload on Docling failure instead of falling back when `true` |
 
-Supported model providers are `openai` and `groq`. Configure the matching API key. PubMed search requires `NCBI_EMAIL`; the NCBI API key is optional. Keep the embedding model consistent with existing Chroma indexes; changing it requires rebuilding the indexes.
+Supported model providers are `openai` and `groq`. Configure the matching API key. PubMed search requires `NCBI_EMAIL`; the NCBI API key is optional. Keep the embedding model consistent with existing Chroma indexes; changing it requires rebuilding the indexes. Guideline catalogue entries start at `review_required`; a maintainer must verify the publisher's current version and set `status` to `current` with `last_verified_on` before the guideline-only retriever will use it. For supersession, create a new entry and record the old ID in `supersedes`.
 
 ## Authentication and security notes
 
