@@ -47,6 +47,8 @@ def _source_key(source: dict[str, Any]) -> tuple:
         source.get("page"),
         source.get("pmid"),
         source.get("nct_id"),
+        source.get("guideline_id"),
+        source.get("guideline_version"),
     )
 
 
@@ -205,6 +207,8 @@ def format_source_index(sources: Iterable[dict[str, Any]]) -> str:
             details.append(f"jurisdiction {source['jurisdiction']}")
         if source.get("updated_on"):
             details.append(f"updated {source['updated_on']}")
+        if source.get("last_verified_on"):
+            details.append(f"verified {source['last_verified_on']}")
         suffix = " | ".join(str(item) for item in details if item)
         lines.append(f"[{source['id']}] {source['title']}" + (f" — {suffix}" if suffix else ""))
     return "\n".join(lines) or "No verified sources are available."
