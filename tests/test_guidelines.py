@@ -91,3 +91,25 @@ def test_catalogue_rejects_path_traversal_filenames(tmp_path):
     entries = [_entry("unsafe", "../outside.pdf")]
     with pytest.raises(ValueError, match="basename"):
         load_guideline_catalog(_write_catalog(tmp_path / "unsafe.json", entries))
+
+
+
+def test_catalogue_requires_verified_date_for_current_entries(tmp_path):
+    entries = [_entry("current", "current.pdf", status="current")]
+    with pytest.raises(ValueError, match="requires last_verified_on"):
+        load_guideline_catalog(_write_catalog(tmp_path / "unverified.json", entries))
+
+
+def test_catalogue_rejects_invalid_dates_and_supersession_cycles(tmp_path):
+    invalid_date = [
+        _entry("bad-date", "bad-date.pdf", published_on="31-12-2026"),
+    ]
+    with pytest.raises(ValueError, match="ISO YYYY-MM-DD"):
+        load_guideline_catalog(_write_catalog(tmp_path / "bad-date.json", invalid_date))
+
+    cycle = [
+        _entry("one", "one.pdf", supersedes=["two"]),
+        _entry("two", "two.pdf", supersedes=["one"]),
+    ]
+    with pytest.raises(ValueError, match="supersession cycle"):
+        load_guideline_catalog(_write_catalog(tmp_path / "cycle.json", cycle))
