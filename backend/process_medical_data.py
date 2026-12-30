@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
 
 import fitz
@@ -69,7 +70,7 @@ def _ingest_parents(retriever, parents: list[Document]) -> None:
 
 def ingest_medical_directory(
     folder_path: str | Path = "medical_data",
-    corpus_out: str | Path = "medical_chunks.jsonl",
+    corpus_out: str | Path | None = None,
     *,
     reset_store: bool = True,
 ) -> dict[str, int]:
@@ -118,7 +119,7 @@ def ingest_medical_directory(
             medical_store.delete(ids=old_vector_ids)
 
     _ingest_parents(retriever, parents)
-    _write_jsonl(parents, corpus_out)
+    _write_jsonl(parents, corpus_out or os.getenv("MEDICAL_CHUNKS_PATH", "medical_chunks.jsonl"))
     summary = {"pages": len(raw_pages), "chunks": len(parents)}
     logger.info("Built medical corpus: %s", summary)
     return summary
