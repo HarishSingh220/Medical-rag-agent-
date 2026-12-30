@@ -86,6 +86,14 @@ KEEP_LAST_N_TURNS = 2
 MAX_RETRIES = 3
 
 
+def _current_turn_messages(messages: list[BaseMessage]) -> list[BaseMessage]:
+    """Ignore tool outputs from earlier turns when building current-turn citations."""
+    for index in range(len(messages) - 1, -1, -1):
+        if isinstance(messages[index], HumanMessage):
+            return messages[index:]
+    return messages
+
+
 def query_router_node(state: ChatState):
     decision = classify_query(state.get("question", ""))
     logger.info(
@@ -174,7 +182,7 @@ def chat_node(state: ChatState):
     route_type = state.get("route_type", "research")
     sources = merge_sources(
         state.get("evidence_sources", []),
-        sources_from_tool_messages(state.get("messages", [])),
+        sources_from_tool_messages(_current_turn_messages(state.get("messages", []))),
     )
     system = SystemMessage(content=SYSTEM_PROMPT.format(
         context=state.get("retrieved_context", "No relevant local documents found."),
