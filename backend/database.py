@@ -48,7 +48,10 @@ def _ensure_schema(connection: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS threads (
             thread_id TEXT PRIMARY KEY,
             owner_id TEXT NOT NULL,
-            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            title TEXT,
+            message_count INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
         )
     """)
     connection.execute("""
@@ -91,6 +94,19 @@ def _ensure_schema(connection: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id, expires_at)"
     )
 
+    thread_columns = {row[1] for row in connection.execute("PRAGMA table_info(threads)")}
+    thread_migrations = {
+        "title": "TEXT",
+        "message_count": "INTEGER NOT NULL DEFAULT 0",
+        "updated_at": "TIMESTAMP",
+    }
+    for name, definition in thread_migrations.items():
+        if name not in thread_columns:
+            connection.execute(f"ALTER TABLE threads ADD COLUMN {name} {definition}")
+    connection.execute(
+        "UPDATE threads SET updated_at=COALESCE(updated_at, created_at, CURRENT_TIMESTAMP)"
+    )
+
     columns = {row[1] for row in connection.execute("PRAGMA table_info(documents)")}
     migrations = {
         "owner_id": "TEXT",
@@ -106,7 +122,7 @@ def _ensure_schema(connection: sqlite3.Connection) -> None:
             connection.execute(f"ALTER TABLE documents ADD COLUMN {name} {definition}")
 
     connection.execute(
-        "CREATE INDEX IF NOT EXISTS idx_threads_owner_created ON threads(owner_id, created_at DESC)"
+        "CREATE INDEX IF NOT EXISTS idx_threads_owner_created ON threads(owner_id, updated_at DESC)"
     )
     connection.execute(
         "CREATE INDEX IF NOT EXISTS idx_documents_owner_thread ON documents(owner_id, thread_id)"
@@ -334,3 +350,30 @@ def revoke_auth_session(session_id: str, db_path=None) -> None:
             "UPDATE auth_sessions SET revoked=1 WHERE session_id=?",
             (session_id,),
         )
+
+
+
+def list_thread_metadata(owner_id: str, db_path=None) -> list[dict[str, Any]]:
+    """Return conversation-list metadata without loading LangGraph or ML models."""
+    with _connection(db_path) as connection:
+        rows = connection.execute(
+            """SELECT thread_id, title, message_count, created_at, updated_at
+               FROM threads WHERE owner_id=? ORDER BY updated_at DESC, created_at DESC""",
+            (owner_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def record_thread_message(owner_id: str, thread_id: str, first_question: str, db_path=None) -> bool:
+    """Update title/activity metadata after a completed chat turn."""
+    clean_title = " ".join(first_question.split())[:64] or "Research conversation"
+    with _connection(db_path) as connection:
+        cursor = connection.execute(
+            """UPDATE threads
+               SET title=CASE WHEN title IS NULL OR title='' THEN ? ELSE title END,
+                   message_count=message_count+2,
+                   updated_at=CURRENT_TIMESTAMP
+               WHERE thread_id=? AND owner_id=?""",
+            (clean_title, thread_id, owner_id),
+        )
+        return cursor.rowcount == 1
