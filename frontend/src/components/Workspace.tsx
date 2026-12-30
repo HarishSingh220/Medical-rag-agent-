@@ -471,6 +471,8 @@ export function Workspace() {
                       <div className="document-info">
                         <strong>{source.id} · {source.title}</strong>
                         <span>{source.publisher || source.source_type}{source.page ? " · p. " + source.page : ""}{source.pmid ? " · PMID " + source.pmid : ""}{source.nct_id ? " · " + source.nct_id : ""}</span>
+                        {source.guideline_version && <span>Version {source.guideline_version} · {source.guideline_status || "status not recorded"}{source.jurisdiction ? " · " + source.jurisdiction : ""}</span>}
+                        {(source.published_on || source.updated_on || source.last_verified_on) && <span>{source.published_on ? "Published " + source.published_on : ""}{source.updated_on ? " · Updated " + source.updated_on : ""}{source.last_verified_on ? " · Verified " + source.last_verified_on : ""}</span>}
                         {source.url && <a href={source.url} target="_blank" rel="noreferrer">Open source ↗</a>}
                       </div>
                     </div>
