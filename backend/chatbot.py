@@ -95,6 +95,9 @@ def query_router_node(state: ChatState):
     return {
         "route_type": decision["route_type"],
         "requires_retrieval": decision["requires_retrieval"],
+        "retrieved_context": "",
+        "evidence_sources": [],
+        "citation_validation": {},
     }
 
 
@@ -179,7 +182,7 @@ def chat_node(state: ChatState):
     for attempt in range(1, MAX_RETRIES + 1):
         try:
             return {
-                "messages": [llm_with_tools.invoke([system] + state["messages"])],
+                "messages": [(llm1 if route_type == "direct" else llm_with_tools).invoke([system] + state["messages"])],
                 "evidence_sources": sources,
             }
         except APIError:
