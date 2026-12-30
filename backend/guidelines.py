@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 import os
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,15 @@ def load_guideline_catalog(path: str | Path | None = None) -> list[dict[str, Any
             raise ValueError(f"Duplicate guideline filename: {filename}")
         if entry["status"] not in VALID_STATUSES:
             raise ValueError(f"Invalid status for {guideline_id}: {entry['status']}")
+        for date_field in ("published_on", "updated_on", "last_verified_on"):
+            value = entry.get(date_field)
+            if value:
+                try:
+                    date.fromisoformat(str(value))
+                except ValueError as exc:
+                    raise ValueError(f"{date_field} must be ISO YYYY-MM-DD for {guideline_id}") from exc
+        if entry["status"] == "current" and not entry.get("last_verified_on"):
+            raise ValueError(f"Current guideline {guideline_id} requires last_verified_on")
         if Path(str(entry["filename"])).name != str(entry["filename"]):
             raise ValueError(f"Guideline filename must be a basename: {entry['filename']}")
         seen_ids.add(guideline_id)
@@ -55,6 +65,25 @@ def load_guideline_catalog(path: str | Path | None = None) -> list[dict[str, Any
                 raise ValueError(f"Unknown {relation} references for {entry['id']}: {sorted(unknown)}")
             if entry["id"] in values:
                 raise ValueError(f"Guideline {entry['id']} cannot reference itself in {relation}")
+    graph = {}
+    for entry in entries:
+        values = entry.get("supersedes") or []
+        graph[str(entry["id"])] = [str(value) for value in ([values] if isinstance(values, str) else values)]
+
+    def visit(node: str, active: set[str], completed: set[str]) -> None:
+        if node in active:
+            raise ValueError(f"Guideline supersession cycle includes {node}")
+        if node in completed:
+            return
+        active.add(node)
+        for predecessor in graph.get(node, []):
+            visit(predecessor, active, completed)
+        active.remove(node)
+        completed.add(node)
+
+    completed: set[str] = set()
+    for guideline_id in graph:
+        visit(guideline_id, set(), completed)
     return entries
 
 
