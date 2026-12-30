@@ -193,6 +193,14 @@ export function Workspace() {
   async function uploadFiles(fileList: FileList | File[]) {
     if (!activeThreadId || !fileList.length) return;
     const files = Array.from(fileList);
+    if (files.length > 5) {
+      setError("Upload at most 5 PDFs at a time.");
+      return;
+    }
+    if (files.reduce((total, file) => total + file.size, 0) > 50 * 1024 * 1024) {
+      setError("The combined upload size must not exceed 50 MB.");
+      return;
+    }
     const invalid = files.find((file) => file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf"));
     if (invalid) {
       setError(`${invalid.name} is not a PDF file.`);
@@ -423,7 +431,7 @@ export function Workspace() {
               {uploading ? <span className="loader-ring" /> : <span className="upload-icon"><UploadCloud size={20} /></span>}
               <strong>{uploading ? "Adding your documents…" : "Add research papers"}</strong>
               <span>{uploading ? "Extracting text and indexing" : "Drop PDFs here or browse files"}</span>
-              <small>PDF · 25 MB max · 500 pages</small>
+              <small>PDF · 25 MB each · 50 MB total · 500 pages</small>
             </div>
 
             <div className="files-heading"><span>IN THIS CONVERSATION</span><span className="file-count">{documents.length}</span></div>
