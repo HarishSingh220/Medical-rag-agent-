@@ -130,7 +130,7 @@ export function AuthPage({ mode, onModeChange }: AuthPageProps) {
               />
             </label>
             <label className="field-label">
-              <span className="label-line"><span>Password</span>{isSignup && <span className="field-hint">At least 10 characters</span>}</span>
+              <span className="label-line"><span>Password</span>{isSignup && <span className="field-hint">10+ characters · letters and numbers</span>}</span>
               <span className="password-field">
                 <input
                   type={showPassword ? "text" : "password"}
