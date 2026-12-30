@@ -34,7 +34,7 @@ _NON_MEDICAL_SIGNALS = re.compile(
     r"git|github|leetcode|binary search|linked list|operating system|"
     r"database|sql|api design|machine learning|deep learning|neural network|"
     r"transformer model|backpropagation|gradient descent|linear regression|"
-    r"computer vision|retrieval augmented generation|\\brag\\b|large language model|\\bllm\\b|"
+    r"computer vision|retrieval augmented generation|\brag\b|large language model|\bllm\b|"
     r"vector database|embedding model|prompt engineering|software engineering|"
     r"programming language|data science|debug(?:ging)?|stack trace|code review|write code|"
     r"implement (?:a|the) (?:function|class|api|component)|"
@@ -51,8 +51,8 @@ _EXPLICIT_SOFTWARE_REQUEST = re.compile(
 _STRONG_MEDICAL_INTENT = re.compile(
     r"\b(?:diagnos(?:e|is|tic)|treat(?:ment)?|prescrib(?:e|ing|ed)|"
     r"dosage|dose|medication|drug interaction|side effect|adverse event|"
-    r"symptom|prognosis|therapy|clinical outcome|mortality|infection|"
-    r"cancer|diabetes|hypertension|sepsis|vaccine|screening)\b", re.I
+    r"symptom|prognosis|therapy|clinical outcome|mortality|dose|dosage|"
+    r"drug interaction|vaccine recommendation|screening recommendation)\b", re.I
 )
 _GENERAL_KNOWLEDGE = re.compile(
     r"\b(?:photosynthesis|gravity|newton'?s laws?|capital of|world war|"
