@@ -1,5 +1,14 @@
-from backend.llms import llm2
-from backend.vector_store import vector_store_chroma, medical_store
+"""Hybrid retrieval for trusted corpus and owner/thread-scoped uploads."""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from functools import lru_cache
+from pathlib import Path
+
+from sqlalchemy import create_engine
+from langchain_core.documents import Document
 from langchain_classic.retrievers.multi_query import MultiQueryRetriever
 from langchain_community.retrievers import BM25Retriever
 from langchain_classic.retrievers import ParentDocumentRetriever, EnsembleRetriever
@@ -8,81 +17,80 @@ from langchain_community.cross_encoders import HuggingFaceCrossEncoder
 from langchain_community.storage.sql import SQLStore
 from langchain_classic.storage import create_kv_docstore
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from sqlalchemy import create_engine
-from dotenv import load_dotenv
-import pickle 
-import os
-load_dotenv()
 
-#-------------------------------------------------------------------------------------
+from backend.llms import llm2
+from backend.vector_store import vector_store_chroma, medical_store
 
-
+logger = logging.getLogger(__name__)
 parent_splitter = RecursiveCharacterTextSplitter(chunk_size=1500, chunk_overlap=200)
 child_splitter = RecursiveCharacterTextSplitter(chunk_size=300, chunk_overlap=50)
 
-#------------------------------------------------------------------------------------------
-#            DATABASES
-
-
 medical_engine = create_engine("sqlite:///medical_parents.db")
 uploaded_engine = create_engine("sqlite:///uploaded_parents.db")
-
-
 medical_sql_store = SQLStore(namespace="medical_parents", engine=medical_engine)
-medical_sql_store.create_schema() 
+medical_sql_store.create_schema()
 medical_parent_store = create_kv_docstore(medical_sql_store)
-
 uploaded_sql_store = SQLStore(namespace="uploaded_parents", engine=uploaded_engine)
-uploaded_sql_store.create_schema()  
+uploaded_sql_store.create_schema()
 uploaded_parent_store = create_kv_docstore(uploaded_sql_store)
 
 
-#-----------------------------------------------------------------------------------------
-#  INDIVIDUAL RETRIEVERS 
+def _load_medical_chunks(path="medical_chunks.jsonl"):
+    """Load generated BM25 corpus as JSONL rather than unsafe pickle."""
+    corpus = Path(path)
+    if not corpus.is_file():
+        logger.warning("BM25 corpus missing. Run python -m backend.process_medical_data.")
+        return []
+    documents = []
+    with corpus.open(encoding="utf-8") as source:
+        for line_no, line in enumerate(source, 1):
+            if not line.strip():
+                continue
+            try:
+                item = json.loads(line)
+                content, metadata = item["page_content"], item.get("metadata", {})
+                if isinstance(content, str) and content.strip() and isinstance(metadata, dict):
+                    documents.append(Document(page_content=content, metadata=metadata))
+            except (json.JSONDecodeError, KeyError, TypeError):
+                logger.warning("Skipping malformed BM25 row %d", line_no)
+    return documents
+
 
 def create_medical_bm25_retriever():
-
-    with open("medical_chunks.pkl", "rb") as f:
-        chunks = pickle.load(f)
-    bm25 = BM25Retriever.from_documents(chunks)
-    bm25.k = 3
-    return bm25
+    chunks = _load_medical_chunks()
+    if not chunks:
+        return None
+    retriever = BM25Retriever.from_documents(chunks)
+    retriever.k = 3
+    return retriever
 
 
 def build_medical_parent_retriever():
-
     return ParentDocumentRetriever(
         vectorstore=medical_store,
         docstore=medical_parent_store,
         child_splitter=child_splitter,
         parent_splitter=parent_splitter,
         search_type="mmr",
-        search_kwargs={
-            "k": 3,
-            "fetch_k": 10,
-            "lambda_mult": 0.5
-        }
+        search_kwargs={"k": 3, "fetch_k": 10, "lambda_mult": 0.5},
     )
 
-bm25_medical = create_medical_bm25_retriever()
+
 vector_medical_parent = build_medical_parent_retriever()
-
-medical_ensemble_base = EnsembleRetriever(
-    retrievers=[bm25_medical, vector_medical_parent],
-    weights=[0.4, 0.6],
-)
-
-# Apply Multi-Query expansion at the Ensemble level, NOT inside the parent store
-medical_ensemble_mq = MultiQueryRetriever.from_llm(
-    retriever=medical_ensemble_base,
-    llm=llm2,
-)
+bm25_medical = create_medical_bm25_retriever()
+if bm25_medical is None:
+    medical_ensemble_base = vector_medical_parent
+else:
+    medical_ensemble_base = EnsembleRetriever(
+        retrievers=[bm25_medical, vector_medical_parent], weights=[0.4, 0.6]
+    )
+medical_ensemble_mq = MultiQueryRetriever.from_llm(retriever=medical_ensemble_base, llm=llm2)
 
 
-#----------------------------------------------------------------------------------------------
-
-def get_uploaded_parent_retriever(thread_id):
-    
+def get_uploaded_parent_retriever(thread_id: str, owner_id: str | None = None):
+    metadata_filter = {"thread_id": thread_id}
+    if owner_id:
+        metadata_filter = {"$and": [{"thread_id": thread_id}, {"owner_id": owner_id}]}
     return ParentDocumentRetriever(
         vectorstore=vector_store_chroma,
         docstore=uploaded_parent_store,
@@ -90,49 +98,27 @@ def get_uploaded_parent_retriever(thread_id):
         parent_splitter=parent_splitter,
         search_type="mmr",
         search_kwargs={
-            "k": 3,
-            "fetch_k": 20,
-            "lambda_mult": 0.5,
-            "filter": {
-                "thread_id": thread_id
-            }
-        }
+            "k": 3, "fetch_k": 20, "lambda_mult": 0.5, "filter": metadata_filter
+        },
     )
 
-#-----------------------------------------------------------------------------------------------
+
+@lru_cache(maxsize=1)
+def _reranker():
+    model = HuggingFaceCrossEncoder(model_name="BAAI/bge-reranker-base")
+    return CrossEncoderReranker(model=model, top_n=3)
 
 
-rerank_model = HuggingFaceCrossEncoder(model_name="BAAI/bge-reranker-base")
-compressor = CrossEncoderReranker(model=rerank_model, top_n=3)
-
-
-#  INTEGRATED RETRIEVAL PIPELINE
-# -----------------------------------------------------------------------------------------
-
-def retrieve(query, thread_id):
-    
-    uploaded_retriever = get_uploaded_parent_retriever(thread_id)
-    raw_uploaded_parents = uploaded_retriever.invoke(query)
-    raw_medical_parents = medical_ensemble_mq.invoke(query)
-    
-    seen_ids = set()
-    combined_candidates = []
-    
-    for doc in (raw_uploaded_parents + raw_medical_parents):
-        doc_id = doc.metadata.get('doc_id') or hash(doc.page_content)
-        if doc_id not in seen_ids:
-            seen_ids.add(doc_id)
-            combined_candidates.append(doc)
-            
-    if not combined_candidates:
-        print("No match signatures captured in the current local infrastructure.")
-        return []
-    
-    final_reranked_docs = compressor.compress_documents(
-        documents=combined_candidates, 
-        query=query
-    )
-    
-    return final_reranked_docs
-
-
+def retrieve(query: str, thread_id: str, owner_id: str | None = None):
+    uploaded = get_uploaded_parent_retriever(thread_id, owner_id).invoke(query)
+    medical = medical_ensemble_mq.invoke(query)
+    seen, candidates = set(), []
+    for document in uploaded + medical:
+        document_id = document.metadata.get("doc_id")
+        if not document_id:
+            signature = document.metadata.get("filename", "") + "|" + document.page_content
+            document_id = hashlib.sha256(signature.encode("utf-8")).hexdigest()
+        if document_id not in seen:
+            seen.add(document_id)
+            candidates.append(document)
+    return _reranker().compress_documents(candidates, query) if candidates else []
