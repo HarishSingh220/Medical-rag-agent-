@@ -155,7 +155,20 @@ def reserve_document(*, owner_id: str, thread_id: str, filename: str, filepath: 
             ) VALUES (?, ?, ?, ?, ?, ?, 'processing')""",
             (owner_id, thread_id, filename, filepath, content_sha256, file_size),
         )
-        return cursor.rowcount == 1
+        if cursor.rowcount == 1:
+            return True
+
+        # Recover reservations left behind by a process crash. The conditional
+        # update is atomic, so only one retry worker can claim a stale upload.
+        recovered = connection.execute(
+            """UPDATE documents
+               SET filename=?, filepath=?, file_size=?, upload_time=CURRENT_TIMESTAMP
+               WHERE owner_id=? AND thread_id=? AND content_sha256=?
+                 AND status='processing'
+                 AND upload_time < datetime('now', '-1 hour')""",
+            (filename, filepath, file_size, owner_id, thread_id, content_sha256),
+        )
+        return recovered.rowcount == 1
 
 
 def complete_document(*, owner_id: str, thread_id: str, content_sha256: str,
