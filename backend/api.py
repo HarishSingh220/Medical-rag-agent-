@@ -38,7 +38,7 @@ from backend.database import (
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 bearer = HTTPBearer(auto_error=False)
-APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
+APP_ENV = os.getenv("APP_ENV", "production").strip().lower()
 IS_LOCAL = APP_ENV in {"development", "dev", "local"}
 COOKIE_NAME = "medassist_session"
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false" if IS_LOCAL else "true").lower() == "true"
