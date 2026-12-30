@@ -49,12 +49,9 @@ _EXPLICIT_SOFTWARE_REQUEST = re.compile(
     r"(?:sql query|database schema|python script|react component|api endpoint))\b", re.I
 )
 _STRONG_MEDICAL_INTENT = re.compile(
-    r"\b(?:diagnos(?:e|is|tic)|treat(?:ment)?|prescrib(?:e|ing|ed)|"
-    r"dosage|dose|medication|drug interaction|side effect|adverse event|"
-    r"symptom|prognosis|therapy|clinical outcome|mortality|dose|dosage|"
-    r"drug interaction|vaccine recommendation|screening recommendation|"
-    r"diabetes|cancer|hypertension|sepsis|heart failure|stroke|oncology|"
-    r"clinical trial|medical evidence|clinical evidence|drug efficacy)\b", re.I
+    r"\\b(?:diagnos(?:e|is|tic)|treat(?:ment)?|prescrib(?:e|ing|ed)|"
+    r"dosage|dose|drug interaction|side effect|adverse event|"
+    r"symptom|prognosis|therapy|vaccine recommendation|screening recommendation)\\b", re.I
 )
 _GENERAL_KNOWLEDGE = re.compile(
     r"\b(?:photosynthesis|gravity|newton'?s laws?|capital of|world war|"
