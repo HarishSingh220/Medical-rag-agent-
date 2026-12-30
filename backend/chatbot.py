@@ -184,8 +184,20 @@ def chat_node(state: ChatState):
         state.get("evidence_sources", []),
         sources_from_tool_messages(_current_turn_messages(state.get("messages", []))),
     )
+    retrieved_context = state.get("retrieved_context", "No relevant local documents found.")
+    if route_type == "compare":
+        from backend.paper_comparison import build_comparison_context, documents_from_tool_messages
+        pubmed_documents = documents_from_tool_messages(
+            _current_turn_messages(state.get("messages", []))
+        )
+        if pubmed_documents:
+            pubmed_comparison, _ = build_comparison_context(pubmed_documents, sources)
+            retrieved_context += (
+                "\\n\\nStructured study-level comparison extracted from PubMed abstracts "
+                "(unknown fields remain Not reported):\\n" + pubmed_comparison
+            )
     system = SystemMessage(content=SYSTEM_PROMPT.format(
-        context=state.get("retrieved_context", "No relevant local documents found."),
+        context=retrieved_context,
         question=state["question"],
         summary=state.get("summary", ""),
         source_index=format_source_index(sources),
