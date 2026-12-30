@@ -38,4 +38,11 @@ export interface EvidenceSource {
   nct_id?: string | null;
   publisher?: string;
   year?: string | number | null;
+  guideline_version?: string;
+  guideline_status?: string;
+  published_on?: string;
+  updated_on?: string;
+  last_verified_on?: string;
+  jurisdiction?: string;
+  superseded_by?: string;
 }
