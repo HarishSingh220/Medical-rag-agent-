@@ -134,10 +134,13 @@ def classify_query(query: str) -> RouteDecision:
     if medical_signal or guideline_signal or trial_signal:
         if guideline_signal:
             return _decision("guideline", "medical_guideline_signal", 0.98)
-        if trial_signal:
-            return _decision("clinical_trials", "clinical_trial_signal", 0.99)
+        # An explicit comparison request takes precedence over the generic
+        # registry-search signal; a plain "find clinical trials" still uses the
+        # ClinicalTrials.gov route below.
         if _COMPARE.search(text):
             return _decision("compare", "medical_comparison_signal", 0.96)
+        if trial_signal:
+            return _decision("clinical_trials", "clinical_trial_signal", 0.99)
         return _decision("research", "medical_or_evidence_signal", 0.90)
 
     # Non-medical task hints only bypass retrieval when the request clearly
