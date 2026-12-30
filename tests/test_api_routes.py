@@ -93,6 +93,11 @@ def test_conversation_cannot_be_opened_by_another_user(tmp_path, monkeypatch):
         assert created.status_code == 201
         thread_id = created.json()["thread"]["id"]
 
+        # Listing conversations must use SQLite metadata, not load the LLM/RAG graph.
+        listed = first_client.get("/api/threads")
+        assert listed.status_code == 200
+        assert listed.json()["threads"][0]["id"] == thread_id
+
         with TestClient(app) as second_client:
             second = _register(second_client, "second@example.com")
             assert second.status_code == 201
@@ -116,6 +121,26 @@ def test_upload_request_rejects_too_many_files_before_indexing(tmp_path, monkeyp
 
     with TestClient(app) as client:
         assert _register(client, "upload@example.com").status_code == 201
+        created = client.post("/api/threads", headers=ORIGIN)
+        thread_id = created.json()["thread"]["id"]
+        files = [
+            ("files", (f"paper-{index}.pdf", b"%PDF-1.4 test", "application/pdf"))
+            for index in range(6)
+        ]
+        response = client.post(
+            f"/api/threads/{thread_id}/documents",
+            headers=ORIGIN,
+            files=files,
+        )
+        assert response.status_code == 413
+
+
+def test_upload_endpoint_enforces_maximum_file_count(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDICAL_DB_PATH", str(tmp_path / "upload-count.db"))
+    monkeypatch.setenv("AUTH_SECRET", "test-secret-key-with-at-least-32-characters")
+
+    with TestClient(app) as client:
+        assert _register(client, "uploads@example.com").status_code == 201
         created = client.post("/api/threads", headers=ORIGIN)
         thread_id = created.json()["thread"]["id"]
         files = [
