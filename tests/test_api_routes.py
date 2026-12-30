@@ -1,3 +1,9 @@
+import os
+
+# These tests intentionally exercise the local-only cookie defaults.
+os.environ.setdefault("APP_ENV", "development")
+os.environ.setdefault("FRONTEND_ORIGINS", "http://localhost:5173")
+
 from fastapi.testclient import TestClient
 
 from backend.api import app
