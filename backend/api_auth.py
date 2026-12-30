@@ -14,6 +14,7 @@ from backend.database import (
     create_user,
     create_auth_session,
     get_auth_session,
+    get_user,
     get_user_by_email,
     revoke_auth_session,
 )
