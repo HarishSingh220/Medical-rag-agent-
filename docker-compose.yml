@@ -1,0 +1,29 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    env_file:
+      - .env
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost:5173}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
+      MEDICAL_DB_PATH: /var/lib/medassist/medical.db
+      CHATBOT_CHECKPOINT_DB: /var/lib/medassist/chatbot.db
+      UPLOAD_DIR: /var/lib/medassist/uploaded_pdfs
+      MEDICAL_VECTOR_DIR: /var/lib/medassist/medical_vector_store
+      UPLOADED_VECTOR_DIR: /var/lib/medassist/uploaded_vector_store
+      MEDICAL_PARENTS_DB_URL: sqlite:////var/lib/medassist/medical_parents.db
+      UPLOADED_PARENTS_DB_URL: sqlite:////var/lib/medassist/uploaded_parents.db
+      MEDICAL_CHUNKS_PATH: /var/lib/medassist/medical_chunks.jsonl
+      HF_HOME: /var/lib/medassist/huggingface
+    ports:
+      - "8000:8000"
+    volumes:
+      - medassist-data:/var/lib/medassist
+    restart: unless-stopped
+
+volumes:
+  medassist-data:
