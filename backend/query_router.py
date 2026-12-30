@@ -43,7 +43,7 @@ _NON_MEDICAL_SIGNALS = re.compile(
 _EXPLICIT_SOFTWARE_REQUEST = re.compile(
     r"\b(?:(?:write|debug|fix|implement|build|create|optimize|refactor|"
     r"explain|review|test|run|use)\b.{0,55}\b(?:code|script|query|function|"
-    r"class|endpoint|schema|component|api|sql|python|javascript|typescript)|"
+    r"class|endpoint|schema|component|api|app|website|frontend|backend|dashboard|sql|python|javascript|typescript)|"
     r"(?:sql query|database schema|python script|react component|api endpoint))\b", re.I
 )
 _STRONG_MEDICAL_INTENT = re.compile(
