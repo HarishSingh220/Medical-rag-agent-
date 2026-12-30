@@ -220,7 +220,7 @@ def create_new_thread(user: CurrentUser):
 def get_messages(thread_id: str, user: CurrentUser):
     _owned_thread(user, thread_id)
     try:
-        state = chatbot_base.get_state(config={"configurable": {"thread_id": thread_id}})
+        state = _get_chatbot().get_state(config={"configurable": {"thread_id": thread_id}})
         messages = [
             item for item in (_serialise_message(message) for message in state.values.get("messages", []))
             if item is not None
