@@ -15,7 +15,7 @@ class RouteDecision(TypedDict):
 
 
 _SMALL_TALK = re.compile(
-    r"^(?:hi|hello|hey|good morning|good afternoon|good evening|"
+    r"^(?:hi(?: there)?|hello(?: there)?|hey(?: there)?|good morning|good afternoon|good evening|"
     r"thanks|thank you|thx|bye|goodbye|how are you|are you there)[!.? ]*$", re.I
 )
 _META = re.compile(
