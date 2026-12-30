@@ -27,3 +27,15 @@ export interface UploadedDocument {
   uploadedAt: string | null;
   status: "ready" | "processing";
 }
+
+export interface EvidenceSource {
+  id: string;
+  source_type: string;
+  title: string;
+  url: string;
+  page?: number | null;
+  pmid?: string | null;
+  nct_id?: string | null;
+  publisher?: string;
+  year?: string | number | null;
+}
