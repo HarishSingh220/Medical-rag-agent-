@@ -54,7 +54,10 @@ def test_documents_cannot_be_added_to_another_users_thread(tmp_path):
         )
 
 
-def test_migrates_existing_documents_table_without_losing_rows(tmp_path):
+def test_migrates_existing_documents_table_without_losing_rows(tmp_path, monkeypatch):
+    # This migration test verifies that production does not guess ownership
+    # for legacy rows that have no authenticated user relationship.
+    monkeypatch.delenv("APP_ENV", raising=False)
     db = tmp_path / "legacy.db"
     with sqlite3.connect(db) as connection:
         connection.execute(
