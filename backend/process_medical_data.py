@@ -113,7 +113,9 @@ def ingest_medical_directory(
         }
         if old_ids:
             retriever.docstore.mdelete(list(old_ids))
-        medical_store._collection.delete(where={})
+        old_vector_ids = old.get("ids") or []
+        if old_vector_ids:
+            medical_store.delete(ids=old_vector_ids)
 
     _ingest_parents(retriever, parents)
     _write_jsonl(parents, corpus_out)
