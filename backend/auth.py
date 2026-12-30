@@ -18,7 +18,7 @@ def resolve_owner_id(
 ) -> str:
     """Return a non-PII stable owner ID, failing closed outside development."""
     environment = (app_env or os.getenv("APP_ENV", "production")).strip().lower()
-    if environment in {"development", "dev", "local", "test"}:
+    if environment in {"development", "dev", "local"}:
         local_id = dev_user_id or os.getenv("DEV_USER_ID", "local-dev-user")
         if not local_id.strip():
             raise ValueError("DEV_USER_ID cannot be empty")
