@@ -451,8 +451,8 @@ export function Workspace() {
 
             <div className="context-divider" />
             <div className="context-section-title">CONNECTED SOURCES</div>
-            <div className="source-row"><span className="source-mark pubmed">P</span><span><strong>PubMed</strong><small>Biomedical literature</small></span><span className="source-state">READY</span></div>
-            <div className="source-row"><span className="source-mark fda">FDA</span><span><strong>OpenFDA</strong><small>Drug labels & safety data</small></span><span className="source-state">READY</span></div>
+            <div className="source-row"><span className="source-mark pubmed">P</span><span><strong>PubMed</strong><small>Biomedical literature</small></span><span className="source-state">INTEGRATED</span></div>
+            <div className="source-row"><span className="source-mark fda">FDA</span><span><strong>OpenFDA</strong><small>Drug labels & safety data</small></span><span className="source-state">INTEGRATED</span></div>
 
             <div className="privacy-card"><ShieldCheck size={17} /><div><strong>Your workspace is private</strong><span>Only you can access this conversation and its uploaded documents.</span></div></div>
           </aside>
