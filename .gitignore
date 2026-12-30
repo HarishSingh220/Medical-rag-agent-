@@ -4,30 +4,38 @@ venv/
 env/
 medagent/
 
-# Environment variables
+# Environment and secrets
 .env
+.env.*
+!.env.example
+.streamlit/secrets.toml
 
-# Chroma vector stores
-medical_vector_store/
-uploaded_vector_store/
-
-# SQLite databases
+# Local databases and generated storage
 *.db
 *.db-shm
 *.db-wal
-
-# Pickle files
-*.pkl
-
-# Uploaded files
+medical_vector_store/
+uploaded_vector_store/
+medical_parents.db*
+uploaded_parents.db*
+medical_data/
+medical_chunks.jsonl
+medical_chunks.jsonl.tmp
 uploaded_pdfs/
 
-# Python cache
-__pycache__/
-*.pyc
+# Legacy/generated pickle artifacts
+*.pkl
 
-# VS Code
+# Python cache and test output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
 .vscode/
 
 # Temporary files
 tempCodeRunnerFile.py
+*.tmp
