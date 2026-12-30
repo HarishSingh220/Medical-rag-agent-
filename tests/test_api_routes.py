@@ -98,3 +98,33 @@ def test_conversation_cannot_be_opened_by_another_user(tmp_path, monkeypatch):
             assert second.status_code == 201
             response = second_client.get(f"/api/threads/{thread_id}/messages")
             assert response.status_code == 404
+
+
+def test_health_is_available_without_initialising_the_language_model(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDICAL_DB_PATH", str(tmp_path / "health.db"))
+    monkeypatch.setenv("AUTH_SECRET", "test-secret-key-with-at-least-32-characters")
+
+    with TestClient(app) as client:
+        response = client.get("/health")
+        assert response.status_code == 200
+        assert response.json()["status"] == "ok"
+
+
+def test_upload_request_rejects_too_many_files_before_indexing(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDICAL_DB_PATH", str(tmp_path / "upload-limit.db"))
+    monkeypatch.setenv("AUTH_SECRET", "test-secret-key-with-at-least-32-characters")
+
+    with TestClient(app) as client:
+        assert _register(client, "upload@example.com").status_code == 201
+        created = client.post("/api/threads", headers=ORIGIN)
+        thread_id = created.json()["thread"]["id"]
+        files = [
+            ("files", (f"paper-{index}.pdf", b"%PDF-1.4 test", "application/pdf"))
+            for index in range(6)
+        ]
+        response = client.post(
+            f"/api/threads/{thread_id}/documents",
+            headers=ORIGIN,
+            files=files,
+        )
+        assert response.status_code == 413
