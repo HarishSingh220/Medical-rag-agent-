@@ -1,112 +1,64 @@
-from langchain_core.tools import tool
+"""PubMed search tool using NCBI E-utilities via Biopython."""
+from __future__ import annotations
+
+import logging
+import os
+
 from Bio import Entrez, Medline
+from langchain_core.tools import tool
 
-# Replace with your own email (required by NCBI)
-Entrez.email = "harishsingh9.sosehn@gmail.com"
+logger = logging.getLogger(__name__)
 
-def optimize_query(topic: str):
+
+def optimize_query(topic: str) -> str:
     topic = topic.lower()
-
-    replacements = {
-        "latest research on": "",
-        "recent research on": "",
-        "studies on": "",
-        "papers on": "",
-        "show me": "",
-        "what is": ""
-    }
-
-    for k, v in replacements.items():
-        topic = topic.replace(k, v)
-
+    for phrase in ("latest research on", "recent research on", "studies on", "papers on", "show me", "what is"):
+        topic = topic.replace(phrase, "")
     return topic.strip()
+
+
 @tool
 def pubmed_search(query: str) -> dict:
-    """
-    Search PubMed using concise PubMed search keywords.
-    Convert the user's request into a SHORT PubMed keyword query.
-    The query should be a short keyword search, not a natural language question.
-    Avoid Long sentences
+    """Search PubMed for biomedical papers, reviews and clinical trials."""
+    clean_query = optimize_query(query)
+    email = os.getenv("NCBI_EMAIL", "").strip()
+    if not email:
+        return {
+            "query": clean_query,
+            "papers": [],
+            "error": "Configure NCBI_EMAIL with a contact email before using PubMed search.",
+        }
 
-    Examples:
-
-    User: Latest research on Alzheimer's disease
-    Tool Query: Alzheimer disease
-
-    User: Clinical trials for semaglutide
-    Query: semaglutide AND clinical trial
-
-    User: Biomarkers for Parkinson's disease
-    Tool Query: Parkinson disease AND biomarker
-
-    Use this tool ONLY when the user asks for:
-    - Recent research
-    - Scientific studies
-    - Clinical trials
-    - Systematic reviews
-    - Meta-analyses
-    - Evidence from biomedical literature
-
-    """
-    query = optimize_query(query)
+    Entrez.email = email
+    Entrez.tool = "MedAssistResearch"
+    Entrez.api_key = os.getenv("NCBI_API_KEY") or None
     try:
-        search_handle = Entrez.esearch(
-            db="pubmed",
-            term=query,
-            retmax=3,
-            sort="relevance"
-        )
-
-        search_results = Entrez.read(search_handle)
-        search_handle.close()
-
-        ids = search_results["IdList"]
-
+        with Entrez.esearch(db="pubmed", term=clean_query, retmax=5, sort="relevance") as handle:
+            ids = Entrez.read(handle).get("IdList", [])
         if not ids:
-            return {
-                "query": query,
-                "papers": []
-            }
+            return {"query": clean_query, "papers": []}
 
-        
-        fetch_handle = Entrez.efetch(
-            db="pubmed",
-            id=",".join(ids),
-            rettype="medline",
-            retmode="text"
-        )
-
-        records = Medline.parse(fetch_handle)
+        with Entrez.efetch(
+            db="pubmed", id=",".join(ids), rettype="medline", retmode="text"
+        ) as handle:
+            records = list(Medline.parse(handle))
 
         papers = []
-
         for record in records:
+            pmid = record.get("PMID", "")
             abstract = record.get("AB", "")
-
-            if len(abstract) > 1200:
-                abstract = abstract[:1200] + "..."
-
-            papers.append(
-                {
-                    "pmid": record.get("PMID", ""),
-                    "title": record.get("TI", ""),
-                    "journal": record.get("JT", ""),
-                    "publication_date": record.get("DP", ""),
-                    "authors": record.get("AU", []),
-                    "abstract": abstract
-                }
-            )
-
-        fetch_handle.close()
-
-        return {
-            "query": query,
-            "papers": papers
-        }
-
-    except Exception as e:
-        return {
-            "query": query,
-            "error": str(e),
-            "papers": []
-        }
+            if len(abstract) > 2000:
+                abstract = abstract[:2000].rstrip() + "..."
+            papers.append({
+                "pmid": pmid,
+                "title": record.get("TI", ""),
+                "journal": record.get("JT", ""),
+                "publication_date": record.get("DP", ""),
+                "authors": record.get("AU", []),
+                "abstract": abstract,
+                "url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/" if pmid else "",
+            })
+        return {"query": clean_query, "papers": papers}
+    except Exception:
+        logger.exception("PubMed search failed")
+        return {"query": clean_query, "papers": [], "error": "PubMed search failed. Please retry later."}
