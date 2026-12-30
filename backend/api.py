@@ -262,7 +262,8 @@ def stream_message(thread_id: str, payload: ChatRequest, user: CurrentUser):
             public_source_fields = (
                 "id", "source_type", "title", "url", "page", "pmid", "nct_id",
                 "publisher", "year", "guideline_id", "guideline_version",
-                "guideline_status", "published_on", "updated_on", "superseded_by",
+                "guideline_status", "published_on", "updated_on", "last_verified_on",
+                "jurisdiction", "superseded_by",
             )
             public_sources = [
                 {key: source.get(key) for key in public_source_fields if source.get(key) is not None}
