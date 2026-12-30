@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 st.set_page_config(page_title="Medical Research Assistant", page_icon="🩺", layout="wide")
 
 APP_ENV = os.getenv("APP_ENV", "production").strip().lower()
-IS_DEVELOPMENT = APP_ENV in {"development", "dev", "local", "test"}
+IS_DEVELOPMENT = APP_ENV in {"development", "dev", "local"}
 
 
 def authentication_owner_id() -> str:
