@@ -1,117 +1,127 @@
-import os
+"""Build the built-in medical corpus from trusted local reference PDFs."""
+from __future__ import annotations
+
 import hashlib
-import pickle
+import json
+import logging
+from pathlib import Path
+
 import fitz
 from langchain_core.documents import Document
-from backend.vector_store import medical_store
+
 from backend.retrieval import build_medical_parent_retriever, parent_splitter
+from backend.vector_store import medical_store
+
+logger = logging.getLogger(__name__)
 
 
-def get_max_batch_size(vectorstore, fallback=4000):
-    
+def _parent_id(document: Document) -> str:
+    raw = "|".join((
+        document.metadata.get("filename", ""),
+        str(document.metadata.get("page", "")),
+        document.page_content,
+    ))
+    return "med_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _write_jsonl(documents: list[Document], output_path: str | Path) -> None:
+    destination = Path(output_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_suffix(destination.suffix + ".tmp")
+    with temporary.open("w", encoding="utf-8") as output:
+        for document in documents:
+            output.write(json.dumps({
+                "page_content": document.page_content,
+                "metadata": document.metadata,
+            }, ensure_ascii=False) + "\n")
+    temporary.replace(destination)
+
+
+def _ingest_parents(retriever, parents: list[Document]) -> None:
+    batch_size = 4000
     try:
-        return vectorstore._collection._client.get_max_batch_size()
+        batch_size = retriever.vectorstore._collection._client.get_max_batch_size()
     except Exception:
-        return fallback
-
-
-def stable_parent_id(chunk):
-    
-    raw = (chunk.metadata.get("filename", "") + chunk.page_content).encode("utf-8")
-    return f"med_{hashlib.sha256(raw).hexdigest()}"
-
-
-def add_parent_documents(retriever, parent_docs, max_batch_size):
-    
-    id_key = retriever.id_key  
-
-    parent_buffer = []    
-    child_buffer = []    
-    child_id_buffer = [] 
+        logger.debug("Using conservative Chroma batch size fallback")
+    parent_buffer, child_buffer, child_ids = [], [], []
 
     def flush():
-        if not child_buffer:
-            return
-        retriever.vectorstore.add_documents(child_buffer, ids=child_id_buffer)
-        retriever.docstore.mset(parent_buffer)
-        parent_buffer.clear()
-        child_buffer.clear()
-        child_id_buffer.clear()
+        if child_buffer:
+            retriever.vectorstore.add_documents(child_buffer, ids=child_ids)
+            retriever.docstore.mset(parent_buffer)
+            parent_buffer.clear()
+            child_buffer.clear()
+            child_ids.clear()
 
-    for parent_doc in parent_docs:
-        parent_id = stable_parent_id(parent_doc)
-        parent_doc.metadata[id_key] = parent_id
-
-        children = retriever.child_splitter.split_documents([parent_doc])
-        for i, child in enumerate(children):
-            child.metadata.update(parent_doc.metadata)
-            child.metadata[id_key] = parent_id
+    for parent in parents:
+        parent_id = _parent_id(parent)
+        parent.metadata[retriever.id_key] = parent_id
+        for index, child in enumerate(retriever.child_splitter.split_documents([parent])):
+            child.metadata.update(parent.metadata)
+            child.metadata[retriever.id_key] = parent_id
             child_buffer.append(child)
-            child_id_buffer.append(f"{parent_id}_child_{i}")
-
-        parent_buffer.append((parent_id, parent_doc))
-        if len(child_buffer) >= max_batch_size - 50:
+            child_ids.append(f"{parent_id}_child_{index}")
+        parent_buffer.append((parent_id, parent))
+        if len(child_buffer) >= max(1, batch_size - 50):
             flush()
+    flush()
 
-    flush()  # remaining leftovers
 
-
-def ingest_medical_directory(folder_path="medical_data", pickle_out="medical_chunks.pkl", reset_store=True):
-
-    if not os.path.exists(folder_path):
-        print(f"Error: Target directory '{folder_path}' does not exist.")
-        return
+def ingest_medical_directory(
+    folder_path: str | Path = "medical_data",
+    corpus_out: str | Path = "medical_chunks.jsonl",
+    *,
+    reset_store: bool = True,
+) -> dict[str, int]:
+    folder = Path(folder_path)
+    if not folder.is_dir():
+        raise FileNotFoundError(f"Medical source directory not found: {folder}")
 
     raw_pages = []
-
-    print(f"Scanning '{folder_path}' for medical reference documents...")
-    for filename in os.listdir(folder_path):
-        if filename.endswith(".pdf"):
-            pdf_path = os.path.join(folder_path, filename)
-            try:
-                with fitz.open(pdf_path) as pdf:
-                    for page_num, page in enumerate(pdf):
-                        text = page.get_text().strip()
-                        if not text:
-                            continue
-
+    for pdf_path in sorted(folder.glob("*.pdf")):
+        try:
+            with fitz.open(pdf_path) as pdf:
+                if pdf.is_encrypted:
+                    logger.warning("Skipping password-protected reference PDF: %s", pdf_path.name)
+                    continue
+                for page_number, page in enumerate(pdf, 1):
+                    text = page.get_text().strip()
+                    if text:
                         raw_pages.append(Document(
                             page_content=text,
                             metadata={
-                                "filename": filename,
-                                "page": page_num + 1,
-                                "category": "medical_reference"
-                            }
+                                "filename": pdf_path.name,
+                                "page": page_number,
+                                "category": "medical_reference",
+                            },
                         ))
-            except Exception as e:
-                print(f"Failed parsing {filename}: {e}")
+        except Exception:
+            logger.exception("Failed parsing reference PDF %s", pdf_path.name)
 
     if not raw_pages:
-        print("No readable text captured from PDF documents.")
-        return
+        raise ValueError(f"No readable text found in PDF files under {folder}")
 
-    print("Creating parent chunks...")
-    unified_parent_chunks = parent_splitter.split_documents(raw_pages)
-
+    parents = parent_splitter.split_documents(raw_pages)
+    retriever = build_medical_parent_retriever()
     if reset_store:
-        try:
-            medical_store._collection.delete(where={})
-        except Exception as e:
-            print(f"Skipping store reset (may already be empty, or API differs by Chroma version): {e}")
+        # Remove old SQL parent records as well as Chroma child vectors.
+        old = medical_store.get(include=["metadatas"])
+        old_ids = {
+            metadata[retriever.id_key]
+            for metadata in (old.get("metadatas") or [])
+            if metadata and metadata.get(retriever.id_key)
+        }
+        if old_ids:
+            retriever.docstore.mdelete(list(old_ids))
+        medical_store._collection.delete(where={})
 
-    parent_retriever = build_medical_parent_retriever()
-    max_batch = get_max_batch_size(parent_retriever.vectorstore)
-
-    print(f"Ingesting {len(unified_parent_chunks)} parent chunks (batching under {max_batch} vectors per call)...")
-    add_parent_documents(parent_retriever, unified_parent_chunks, max_batch)
-
-    with open(pickle_out, "wb") as f:
-        pickle.dump(unified_parent_chunks, f)
-
-    print("--- Ingestion Completed Successfully ---")
-    print(f"Processed: {len(raw_pages)} raw pages.")
-    print(f"Saved: {len(unified_parent_chunks)} parent blocks to SQLite & '{pickle_out}'.")
+    _ingest_parents(retriever, parents)
+    _write_jsonl(parents, corpus_out)
+    summary = {"pages": len(raw_pages), "chunks": len(parents)}
+    logger.info("Built medical corpus: %s", summary)
+    return summary
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     ingest_medical_directory()
