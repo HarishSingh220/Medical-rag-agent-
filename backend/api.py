@@ -43,6 +43,9 @@ COOKIE_NAME = "medassist_session"
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false" if IS_LOCAL else "true").lower() == "true"
 COOKIE_SAMESITE = os.getenv("COOKIE_SAMESITE", "lax" if IS_LOCAL else "none").lower()
 COOKIE_DOMAIN = os.getenv("COOKIE_DOMAIN") or None
+MAX_UPLOAD_FILES = int(os.getenv("MAX_UPLOAD_FILES", "5"))
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(25 * 1024 * 1024)))
+MAX_TOTAL_UPLOAD_BYTES = int(os.getenv("MAX_TOTAL_UPLOAD_BYTES", str(50 * 1024 * 1024)))
 _CHATBOT_LOCK = threading.Lock()
 _CHATBOT_READY = False
 
@@ -303,9 +306,29 @@ def upload_documents(
     files: Annotated[list[UploadFile], File(description="Medical PDFs")],
 ):
     _owned_thread(user, thread_id)
+    if not files:
+        raise HTTPException(status_code=422, detail="Choose at least one PDF")
+    if len(files) > MAX_UPLOAD_FILES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Upload at most {MAX_UPLOAD_FILES} PDF files per request",
+        )
+
     adapters = []
+    total_bytes = 0
     for file in files:
-        content = file.file.read()
+        declared_size = getattr(file, "size", None)
+        if isinstance(declared_size, int) and declared_size > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail=f"{file.filename} exceeds the per-file upload limit")
+        content = file.file.read(MAX_UPLOAD_BYTES + 1)
+        if len(content) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail=f"{file.filename} exceeds the per-file upload limit")
+        total_bytes += len(content)
+        if total_bytes > MAX_TOTAL_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Combined uploads must not exceed {MAX_TOTAL_UPLOAD_BYTES // (1024 * 1024)} MB",
+            )
         adapters.append(UploadedFileAdapter(file.filename or "", file.content_type or "", content))
     try:
         from backend.process_uploaded_docs import process_uploaded_files
