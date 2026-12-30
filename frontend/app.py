@@ -1,267 +1,275 @@
-import sys
-from pathlib import Path
+"""Streamlit UI with OIDC identity and owner-scoped conversations."""
+from __future__ import annotations
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-import streamlit as st
+import logging
 import os
-import shutil
+import time
 import uuid
-from langchain_core.messages import HumanMessage, AIMessage, ToolMessage
-from backend.database import conn, cursor
-from backend.process_uploaded_docs import process_uploaded_files
-from backend.chatbot import chatbot_base, retrieve_all_threads, delete_thread_checkpoint
 
-# -------------------- page config -------------------------
-st.set_page_config(page_title="Medical Assistant", page_icon="🩺", layout="wide")
+from dotenv import load_dotenv
+load_dotenv()
 
-# -------------------- functions ---------------------------
+import streamlit as st
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-def generate_thread_id():
-    unique = uuid.uuid4().hex[:12]
-    return f"chat_{unique}"
+from backend.auth import AuthenticationRequired, resolve_owner_id
+from backend.database import (
+    create_thread,
+    delete_thread_record,
+    init_database,
+    list_documents,
+    list_threads,
+    thread_belongs_to_owner,
+)
+from backend.process_uploaded_docs import (
+    delete_thread_uploaded_data,
+    delete_uploaded_document,
+    process_uploaded_files,
+)
+from backend.chatbot import chatbot_base, delete_thread_checkpoint, retrieve_all_threads
 
-def reset_chat():
-    thread_id = generate_thread_id()
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+logger = logging.getLogger(__name__)
+st.set_page_config(page_title="Medical Research Assistant", page_icon="🩺", layout="wide")
+
+APP_ENV = os.getenv("APP_ENV", "production").strip().lower()
+IS_DEVELOPMENT = APP_ENV in {"development", "dev", "local", "test"}
+
+
+def authentication_owner_id() -> str:
+    if IS_DEVELOPMENT:
+        return resolve_owner_id(app_env=APP_ENV)
+
+    try:
+        auth_settings = st.secrets.get("auth", {})
+    except Exception:
+        auth_settings = {}
+    if not auth_settings:
+        st.error(
+            "Authentication is not configured. Add an [auth] OpenID Connect section "
+            "to Streamlit secrets before running this app outside local development."
+        )
+        st.stop()
+
+    user = st.user
+    if not getattr(user, "is_logged_in", False):
+        st.title("🩺 Medical Research Assistant")
+        st.info("Sign in to access your private conversations and uploaded documents.")
+        st.button("Sign in", type="primary", on_click=st.login)
+        st.stop()
+
+    claims = user.to_dict()
+    expires_at = claims.get("exp")
+    if isinstance(expires_at, (int, float)) and time.time() >= expires_at:
+        st.warning("Your sign-in session has expired. Please sign in again.")
+        st.logout()
+        st.stop()
+    try:
+        return resolve_owner_id(claims, app_env=APP_ENV)
+    except AuthenticationRequired as exc:
+        st.error(str(exc))
+        st.stop()
+
+
+owner_id = authentication_owner_id()
+init_database()
+
+# Import legacy local conversations only into the explicitly configured
+# developer identity; never guess ownership in production.
+if IS_DEVELOPMENT:
+    try:
+        for legacy_id in retrieve_all_threads():
+            create_thread(owner_id, legacy_id)
+    except Exception:
+        logger.exception("Could not migrate local legacy thread ownership")
+
+if st.session_state.get("owner_id") != owner_id:
+    for key in ("message_history", "thread_id", "owner_id"):
+        st.session_state.pop(key, None)
+    st.session_state["owner_id"] = owner_id
+
+
+def new_thread_id() -> str:
+    return f"chat_{uuid.uuid4().hex[:12]}"
+
+
+def create_new_chat() -> str:
+    thread_id = new_thread_id()
+    if not create_thread(owner_id, thread_id):
+        raise RuntimeError("Could not create a conversation for the current user")
     st.session_state["thread_id"] = thread_id
-    add_thread(thread_id)
     st.session_state["message_history"] = []
-    
-def add_thread(thread_id):
-    if thread_id not in st.session_state["chat_threads"]:
-        st.session_state["chat_threads"].append(thread_id)
+    return thread_id
 
-def load_conversation(thread_id):
+
+def load_conversation(thread_id: str):
+    if not thread_belongs_to_owner(owner_id, thread_id):
+        raise PermissionError("This conversation does not belong to the current user")
     state = chatbot_base.get_state(config={"configurable": {"thread_id": thread_id}})
     return state.values.get("messages", [])
 
-def thread_document_metadata(thread_id):
-    docs = st.session_state.processed_uploads.get(thread_id, {})
-    if not docs:
-        return None
-    return list(docs.values())[-1]
 
-PDF_BASE_DIR = "uploaded_pdfs"
+def delete_thread(thread_id: str) -> None:
+    if not thread_belongs_to_owner(owner_id, thread_id):
+        raise PermissionError("This conversation does not belong to the current user")
 
-def delete_thread_data_from_db(thread_id):
-    """
-    Placeholder for database deletion logic.
-    Add your SQL queries here to delete records associated with this thread.
-    """
+    # Retain the ownership row if any storage cleanup fails, so deletion can
+    # be retried rather than silently orphaning private documents.
+    delete_thread_uploaded_data(owner_id, thread_id)
     delete_thread_checkpoint(thread_id)
-    try:
-        pass
-    except Exception as e:
-        st.error(f"Error deleting from database: {e}")
-
-def delete_thread(thread_id_to_delete):
-    if thread_id_to_delete in st.session_state["chat_threads"]:
-        st.session_state["chat_threads"].remove(thread_id_to_delete)
+    if not delete_thread_record(owner_id, thread_id):
+        raise RuntimeError("Conversation ownership changed during deletion")
+    if st.session_state.get("thread_id") == thread_id:
+        create_new_chat()
 
 
-    thread_pdf_dir = os.path.join(PDF_BASE_DIR, thread_id_to_delete)
-    if os.path.exists(thread_pdf_dir):
-        try:
-            shutil.rmtree(thread_pdf_dir)
-        except Exception as e:
-            st.error(f"Error deleting PDF directory '{thread_pdf_dir}': {e}")
+def owned_threads() -> list[str]:
+    return list_threads(owner_id)
 
 
- 
-    if thread_id_to_delete in st.session_state["processed_uploads"]:
-        del st.session_state["processed_uploads"][thread_id_to_delete]
-
-  
-    delete_thread_data_from_db(thread_id_to_delete)
-
-    if st.session_state.get("thread_id") == thread_id_to_delete:
-        reset_chat()
-
-# -------------------- session states --------------------------
-
-if "message_history" not in st.session_state:
-    st.session_state["message_history"] = []
-
-if "chat_threads" not in st.session_state:
-    st.session_state["chat_threads"] = retrieve_all_threads()
-
-if "thread_id" not in st.session_state:
-    st.session_state["thread_id"] = generate_thread_id()
-
-if "processed_uploads" not in st.session_state:
-    st.session_state.processed_uploads = {}
-
-# ------------- initializing session_states ----------------
-
-add_thread(st.session_state["thread_id"])
-
-thread_key = str(st.session_state["thread_id"])
-thread_docs = st.session_state["processed_uploads"].setdefault(thread_key, {})
-threads = st.session_state["chat_threads"][::-1]
-selected_thread = None
-
-# ------------------------ side bar -------------------------------------------------
+st.session_state.setdefault("message_history", [])
+current_thread = st.session_state.get("thread_id")
+if not current_thread or not thread_belongs_to_owner(owner_id, current_thread):
+    create_new_chat()
+thread_id = st.session_state["thread_id"]
+documents = list_documents(owner_id, thread_id)
 
 with st.sidebar:
-    st.title("🩺 Medical Assistant")
-    st.caption(f"**Current Thread:** `{thread_key}`")
-
-    if st.button("➕ New Chat", use_container_width=True, type="primary"):
-        reset_chat()
+    st.title("🩺 Medical Research Assistant")
+    st.caption(f"Conversation: `{thread_id}`")
+    if st.button("➕ New chat", use_container_width=True, type="primary"):
+        create_new_chat()
         st.rerun()
-    
-    st.divider()
-    
-    # --- Document Upload Section ---
-    st.subheader("📄 Document Context")
-    if thread_docs:
-        latest_doc = list(thread_docs.values())[-1]
-        st.success(
-            f"**Active PDF:** {latest_doc.get('filename')}\n\n"
-            f"*{latest_doc.get('chunks')} chunks | {latest_doc.get('pages')} pages*"
-        )
+
+    if IS_DEVELOPMENT:
+        st.caption("Local development mode · authentication bypassed")
     else:
-        st.info("No PDF indexed for this thread.")
-
-    uploaded_files = st.file_uploader("Upload Medical PDFs", type="pdf", accept_multiple_files=True)
-
-    if uploaded_files:
-        if st.button("Process PDFs", use_container_width=True):
-            new_files = [
-                file for file in uploaded_files
-                if file.file_id not in thread_docs
-            ]
-
-            if new_files:
-                with st.spinner("Processing documents..."):
-                    try:
-                        results = process_uploaded_files(thread_key, new_files)
-
-                        for file in new_files:
-                            meta = results.get(file.name)
-                            if meta:
-                                thread_docs[file.file_id] = {
-                                    "filename": file.name,
-                                    "chunks": meta["chunks"],
-                                    "pages": meta["pages"],
-                                }
-
-                        if results:
-                            st.success("Files processed successfully!")
-                        else:
-                            st.info(
-                                "These files were already indexed in an earlier "
-                                "session; counts aren't available without a schema "
-                                "change to store them."
-                            )
-                    except Exception as e:
-                        st.error(f"Error processing PDFs: {e}")
-            else:
-                st.info("These files have already been processed for this chat.")
+        st.button("Sign out", use_container_width=True, on_click=st.logout)
 
     st.divider()
-    
-    # --- Past Conversations Section ---
-    st.subheader("💬 Past Conversations")
-    if not threads:
-        st.caption("No past conversations yet.")
-    else:
-        for t_id in threads:
-            col1, col2 = st.columns([4, 1])
-            with col1:
-                is_active = (t_id == thread_key)
-                btn_label = f"📍 {t_id}" if is_active else f"📝 {t_id}"
-                
-                if st.button(btn_label, key=f"side-thread-{t_id}", use_container_width=True):
-                    selected_thread = t_id
-            with col2:
-                # Delete button
-                if st.button("🗑️", key=f"del-thread-{t_id}", help="Delete Thread"):
-                    delete_thread(t_id)
+    st.subheader("📄 Documents in this conversation")
+    if not documents:
+        st.info("No PDFs indexed for this conversation.")
+    for document in documents:
+        with st.container(border=True):
+            st.write(f"**{document['filename']}**")
+            st.caption(
+                f"{document.get('pages') or '?'} pages · "
+                f"{document.get('chunks') or '?'} parent chunks"
+            )
+            document_id = document.get("content_sha256")
+            if document_id and st.button(
+                "Delete document", key=f"delete-doc-{document_id}", use_container_width=True
+            ):
+                try:
+                    delete_uploaded_document(owner_id, thread_id, document_id)
+                    st.success("Document and indexed content deleted.")
                     st.rerun()
+                except Exception:
+                    logger.exception("Failed to delete uploaded document")
+                    st.error("Could not fully delete this document. Check logs and retry.")
 
-# ----------------------- main code ---------------------------
+    uploaded_files = st.file_uploader(
+        "Upload medical PDFs",
+        type=["pdf"],
+        accept_multiple_files=True,
+        help="Maximum 25 MB and 500 pages per file. Scanned/image-only PDFs are not supported yet.",
+    )
+    if st.button("Process PDFs", use_container_width=True, disabled=not uploaded_files):
+        with st.spinner("Validating and indexing documents..."):
+            try:
+                results = process_uploaded_files(owner_id, thread_id, uploaded_files)
+                added = sum(not item.get("duplicate") for item in results.values())
+                duplicates = len(results) - added
+                st.success(f"Indexed {added} PDF(s); skipped {duplicates} duplicate(s).")
+                st.rerun()
+            except (ValueError, PermissionError) as exc:
+                st.error(str(exc))
+            except Exception:
+                logger.exception("PDF ingestion failed for thread %s", thread_id)
+                st.error("PDF processing failed. Check application logs; partial index data is retained for cleanup.")
+
+    st.divider()
+    st.subheader("💬 Your conversations")
+    for saved_thread in owned_threads():
+        columns = st.columns([4, 1])
+        with columns[0]:
+            label = f"📍 {saved_thread}" if saved_thread == thread_id else f"📝 {saved_thread}"
+            if st.button(label, key=f"thread-{saved_thread}", use_container_width=True):
+                messages = load_conversation(saved_thread)
+                st.session_state["thread_id"] = saved_thread
+                st.session_state["message_history"] = [
+                    {
+                        "role": "user" if isinstance(message, HumanMessage) else "assistant",
+                        "content": message.content,
+                    }
+                    for message in messages
+                    if isinstance(message, (HumanMessage, AIMessage))
+                ]
+                st.rerun()
+        with columns[1]:
+            if st.button("🗑️", key=f"delete-thread-{saved_thread}", help="Delete conversation"):
+                try:
+                    delete_thread(saved_thread)
+                    st.rerun()
+                except Exception:
+                    logger.exception("Failed to delete conversation %s", saved_thread)
+                    st.error("Cleanup failed. The conversation remains available for retry.")
 
 st.title("How can I help you today?")
+st.caption("Research and document assistance only — not a substitute for professional medical advice.")
 if not st.session_state["message_history"]:
-    st.markdown("Upload a medical document in the sidebar to get started, or ask a general medical question below.")
+    st.markdown("Upload a medical paper in the sidebar or ask a question about biomedical research.")
 
-# Chat area
 for message in st.session_state["message_history"]:
-    avatar = "👤" if message["role"] == "user" else "🩺"
-    with st.chat_message(message["role"], avatar=avatar):
+    with st.chat_message(message["role"], avatar="👤" if message["role"] == "user" else "🩺"):
         st.markdown(message["content"])
 
-user_input = st.chat_input("Ask about your document or use tools...")
-
+user_input = st.chat_input("Ask about your documents or biomedical research...")
 if user_input:
+    if not thread_belongs_to_owner(owner_id, thread_id):
+        st.error("The selected conversation is no longer available. Start a new chat.")
+        st.stop()
+
     st.session_state["message_history"].append({"role": "user", "content": user_input})
     with st.chat_message("user", avatar="👤"):
         st.markdown(user_input)
 
-    CONFIG = {
-        "configurable": {"thread_id": thread_key},
-        "metadata": {"thread_id": thread_key},
-        "run_name": "chat_turn",
+    config = {
+        "configurable": {"thread_id": thread_id},
+        "metadata": {"thread_id": thread_id, "owner_id": owner_id},
+        "run_name": "medical_research_chat_turn",
     }
-
     with st.chat_message("assistant", avatar="🩺"):
-        status_holder = {"box": None}
+        status = {"box": None}
 
-        def ai_only_stream():
-            for message_chunk, metadata in chatbot_base.stream(
+        def stream_answer():
+            for chunk, metadata in chatbot_base.stream(
                 {
-                "messages": [HumanMessage(content=user_input)],
-                "question": user_input,
-                "thread_id": thread_key,
+                    "messages": [HumanMessage(content=user_input)],
+                    "question": user_input,
+                    "thread_id": thread_id,
+                    "owner_id": owner_id,
                 },
-            config=CONFIG,
-            stream_mode="messages",
+                config=config,
+                stream_mode="messages",
             ):
                 if metadata.get("langgraph_node") not in ("chat_node", "tools"):
                     continue
-
-                if isinstance(message_chunk, ToolMessage):
-                    tool_name = getattr(message_chunk, "name", "tool")
-                    if status_holder["box"] is None:
-                        status_holder["box"] = st.status(
-                            f"🔧 Using `{tool_name}` …", expanded=True
-                        )
+                if isinstance(chunk, ToolMessage):
+                    name = getattr(chunk, "name", "tool")
+                    if status["box"] is None:
+                        status["box"] = st.status(f"Using `{name}`...", expanded=True)
                     else:
-                        status_holder["box"].update(
-                            label=f"🔧 Using `{tool_name}` …",
-                            state="running",
-                            expanded=True,
-                        )
+                        status["box"].update(label=f"Using `{name}`...", state="running")
+                if isinstance(chunk, AIMessage) and isinstance(chunk.content, str):
+                    yield chunk.content
 
-                if isinstance(message_chunk, AIMessage):
-                    yield message_chunk.content
+        answer = st.write_stream(stream_answer())
+        if status["box"] is not None:
+            status["box"].update(label="Tool finished", state="complete", expanded=False)
 
-        ai_message = st.write_stream(ai_only_stream())
-
-        if status_holder["box"] is not None:
-            status_holder["box"].update(
-                label="✅ Tool finished", state="complete", expanded=False
-            )
-
-    st.session_state["message_history"].append(
-        {"role": "assistant", "content": ai_message}
-    )
-
-    doc_meta = thread_document_metadata(thread_key)
-    if doc_meta:
-        st.caption(
-            f"**Reference:** {doc_meta.get('filename')} "
-            f"*(Chunks: {doc_meta.get('chunks')} | Pages: {doc_meta.get('pages')})*"
-        )
-
-if selected_thread:
-    st.session_state["thread_id"] = selected_thread
-    messages = load_conversation(selected_thread)
-
-    temp_messages = []
-    for msg in messages:
-        role = "user" if isinstance(msg, HumanMessage) else "assistant"
-        temp_messages.append({"role": role, "content": msg.content})
-    st.session_state["message_history"] = temp_messages
-    st.rerun()
+    st.session_state["message_history"].append({"role": "assistant", "content": answer})
+    current_documents = list_documents(owner_id, thread_id)
+    if current_documents:
+        st.caption("**Indexed sources:** " + ", ".join(item["filename"] for item in current_documents))
