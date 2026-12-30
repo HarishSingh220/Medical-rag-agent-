@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { AuthPage } from "./components/AuthPage";
 import { Workspace } from "./components/Workspace";
@@ -14,7 +14,6 @@ function ProtectedWorkspace() {
 
 export default function App() {
   const { user, loading } = useAuth();
-  const [mode, setMode] = useState<"login" | "signup">("login");
 
   useEffect(() => {
     document.title = "MedAssist Research";
@@ -24,11 +23,11 @@ export default function App() {
     <Routes>
       <Route path="/login" element={
         loading ? <div className="boot-screen"><div className="boot-mark">M</div><span>Loading…</span></div>
-          : user ? <Navigate to="/" replace /> : <AuthPage mode="login" onModeChange={setMode} />
+          : user ? <Navigate to="/" replace /> : <AuthPage mode="login" />
       } />
       <Route path="/signup" element={
         loading ? <div className="boot-screen"><div className="boot-mark">M</div><span>Loading…</span></div>
-          : user ? <Navigate to="/" replace /> : <AuthPage mode="signup" onModeChange={setMode} />
+          : user ? <Navigate to="/" replace /> : <AuthPage mode="signup" />
       } />
       <Route path="/" element={<ProtectedWorkspace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
