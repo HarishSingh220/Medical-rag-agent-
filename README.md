@@ -173,6 +173,10 @@ The API requires an exact allowed `Origin` for state-changing browser requests i
 
 The current account system does not send email verification or password-reset messages. Add those, rate limiting and a managed identity provider before accepting public users. Do not treat this demo authentication as audited production identity infrastructure.
 
+## Existing local data from the Streamlit version
+
+The previous Streamlit prototype used a shared local-development identity. The React version creates a separate owner ID for every registered account. Existing local conversation checkpoints and uploaded PDFs are therefore **not automatically assigned to a new React account**; they remain in the old local storage but are hidden from new accounts. This avoids exposing one developer's old documents to whichever user registers first. The built-in trusted medical corpus and its indexes can still be reused when their embedding model and storage paths match. Before migrating old uploads, explicitly verify ownership and re-index their vectors with the destination account's owner metadata.
+
 ## Deploying the frontend
 
 Build a static bundle:
