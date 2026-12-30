@@ -31,6 +31,7 @@ export function Workspace() {
   const [draft, setDraft] = useState("");
   const [loadingThreads, setLoadingThreads] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -95,6 +96,21 @@ export function Workspace() {
     }
     void bootstrap();
     return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const checkApi = async () => {
+      try {
+        const result = await api.health();
+        if (alive) setApiOnline(result.status === "ok");
+      } catch {
+        if (alive) setApiOnline(false);
+      }
+    };
+    void checkApi();
+    const timer = window.setInterval(() => void checkApi(), 45_000);
+    return () => { alive = false; window.clearInterval(timer); };
   }, []);
 
   useEffect(() => {
@@ -293,7 +309,7 @@ export function Workspace() {
             <div className="breadcrumb"><span>Workspace</span><span className="breadcrumb-slash">/</span><strong>Research assistant</strong></div>
           </div>
           <div className="topbar-right">
-            <div className="online-status"><span /> Research tools ready</div>
+            <div className={`online-status ${apiOnline === false ? "offline" : ""}`}><span /> {apiOnline === null ? "Connecting to API" : apiOnline ? "API connected" : "API unavailable"}</div>
             <div className="topbar-divider" />
             <div className="topbar-avatar">{user?.fullName?.slice(0, 1).toUpperCase() || "R"}</div>
           </div>
