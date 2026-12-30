@@ -70,6 +70,8 @@ def assign_source_ids(sources: Iterable[dict[str, Any]]) -> list[dict[str, Any]]
             "guideline_status": source.get("guideline_status"),
             "published_on": source.get("published_on"),
             "updated_on": source.get("updated_on"),
+            "last_verified_on": source.get("last_verified_on"),
+            "jurisdiction": source.get("jurisdiction"),
             "superseded_by": source.get("superseded_by"),
         }
         key = _source_key(clean)
@@ -104,6 +106,8 @@ def evidence_from_documents(documents: Iterable[Any]) -> tuple[str, list[dict[st
             "guideline_status": metadata.get("guideline_status"),
             "published_on": metadata.get("published_on"),
             "updated_on": metadata.get("updated_on"),
+            "last_verified_on": metadata.get("last_verified_on"),
+            "jurisdiction": metadata.get("jurisdiction"),
             "superseded_by": metadata.get("superseded_by"),
         }
         key = _source_key(raw)
@@ -197,6 +201,10 @@ def format_source_index(sources: Iterable[dict[str, Any]]) -> str:
             details.append(f"version {source['guideline_version']}")
         if source.get("guideline_status"):
             details.append(f"status {source['guideline_status']}")
+        if source.get("jurisdiction"):
+            details.append(f"jurisdiction {source['jurisdiction']}")
+        if source.get("updated_on"):
+            details.append(f"updated {source['updated_on']}")
         suffix = " | ".join(str(item) for item in details if item)
         lines.append(f"[{source['id']}] {source['title']}" + (f" — {suffix}" if suffix else ""))
     return "\n".join(lines) or "No verified sources are available."
