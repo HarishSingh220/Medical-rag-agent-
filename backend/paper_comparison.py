@@ -5,7 +5,9 @@ explicit signal. They do not infer missing populations, interventions or outcome
 """
 from __future__ import annotations
 
+import json
 import re
+from types import SimpleNamespace
 from collections import OrderedDict
 from typing import Any, Iterable
 
@@ -95,6 +97,38 @@ def extract_study_fields(text: str, metadata: dict[str, Any] | None = None) -> d
         ), body) or NOT_REPORTED
 
     return fields
+
+
+def documents_from_tool_messages(messages: Iterable[Any]) -> list[Any]:
+    """Adapt PubMed tool-returned abstracts to the same comparison extractor."""
+    documents = []
+    for message in messages:
+        if getattr(message, "type", "") != "tool" or getattr(message, "name", "") != "pubmed_search":
+            continue
+        content = getattr(message, "content", "")
+        if not isinstance(content, str):
+            continue
+        try:
+            payload = json.loads(content)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        papers = payload.get("papers", []) if isinstance(payload, dict) else []
+        for paper in papers:
+            abstract = str(paper.get("abstract") or "").strip()
+            title = str(paper.get("title") or "").strip()
+            if not abstract or not title:
+                continue
+            documents.append(SimpleNamespace(
+                page_content=abstract,
+                metadata={
+                    "source_title": title,
+                    "url": paper.get("url") or "",
+                    "source_type": "pubmed",
+                    "publisher": paper.get("journal") or "PubMed",
+                    "year": paper.get("publication_date"),
+                },
+            ))
+    return documents
 
 
 def _source_identity(source: dict[str, Any]) -> tuple[str, str]:
