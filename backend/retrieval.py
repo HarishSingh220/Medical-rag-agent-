@@ -117,7 +117,7 @@ def build_guideline_retriever():
         search_type="mmr",
         search_kwargs={
             "k": 6, "fetch_k": 24, "lambda_mult": 0.5,
-            "filter": {"category": "medical_guideline"},
+            "filter": {"$and": [{"category": "medical_guideline"}, {"guideline_status": "current"}]},
         },
     )
 
