@@ -22,6 +22,7 @@ from backend.api_auth import (
     register_user,
     revoke_session,
     verify_session_token,
+    validate_auth_config,
 )
 from backend.chatbot import chatbot_base, delete_thread_checkpoint
 from backend.database import (
@@ -370,6 +371,14 @@ async def verify_browser_origin(request: Request, call_next):
 @app.on_event("startup")
 def startup():
     init_database()
+    validate_auth_config()
+    if COOKIE_SAMESITE == "none" and not COOKIE_SECURE:
+        raise RuntimeError("COOKIE_SECURE=true is required when COOKIE_SAMESITE=none")
+    if not IS_LOCAL and not any(
+        not origin.startswith("http://localhost") and not origin.startswith("http://127.0.0.1")
+        for origin in origins
+    ):
+        raise RuntimeError("Set FRONTEND_ORIGINS to the deployed React frontend origin")
     try:
         from backend.chatbot import checkpointer
         checkpointer.setup()
