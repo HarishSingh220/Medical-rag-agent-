@@ -1,3 +1,4 @@
+import type { EvidenceSource } from "./types";
 import type { ChatMessage, Thread, UploadedDocument, User } from "./types";
 
 const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
@@ -81,6 +82,7 @@ export async function streamChat(
   threadId: string,
   message: string,
   onToken: (token: string) => void,
+  onSources?: (sources: EvidenceSource[]) => void,
 ): Promise<void> {
   const response = await fetch(
     `${API_BASE}/api/threads/${encodeURIComponent(threadId)}/messages/stream`,
@@ -114,9 +116,10 @@ export async function streamChat(
     const eventName = lines.find((line) => line.startsWith("event:"))?.slice(6).trim();
     const dataLine = lines.find((line) => line.startsWith("data:"))?.slice(5).trim();
     if (!dataLine) return;
-    const payload = JSON.parse(dataLine) as { content?: string; message?: string };
-    if (eventName === "token" && payload.content) onToken(payload.content);
-    if (eventName === "error") throw new Error(payload.message || "The assistant could not finish.");
+    const payload = JSON.parse(dataLine) as { content?: string; message?: string } | EvidenceSource[];
+    if (eventName === "sources" && Array.isArray(payload)) onSources?.(payload);
+    if (eventName === "token" && !Array.isArray(payload) && payload.content) onToken(payload.content);
+    if (eventName === "error" && !Array.isArray(payload)) throw new Error(payload.message || "The assistant could not finish.");
     if (eventName === "done") completed = true;
   };
 
