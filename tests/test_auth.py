@@ -31,3 +31,8 @@ def test_production_rejects_missing_subject_or_issuer():
         resolve_owner_id({"is_logged_in": True, "iss": "https://idp"}, app_env="production")
     with pytest.raises(AuthenticationRequired):
         resolve_owner_id({"is_logged_in": True, "sub": "user"}, app_env="production")
+
+
+def test_test_environment_does_not_bypass_production_authentication():
+    with pytest.raises(AuthenticationRequired):
+        resolve_owner_id(app_env="test")
