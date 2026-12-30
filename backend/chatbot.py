@@ -193,8 +193,8 @@ def chat_node(state: ChatState):
         if pubmed_documents:
             pubmed_comparison, _ = build_comparison_context(pubmed_documents, sources)
             retrieved_context += (
-                "\\n\\nStructured study-level comparison extracted from PubMed abstracts "
-                "(unknown fields remain Not reported):\\n" + pubmed_comparison
+                "\n\nStructured study-level comparison extracted from PubMed abstracts "
+                "(unknown fields remain Not reported):\n" + pubmed_comparison
             )
     system = SystemMessage(content=SYSTEM_PROMPT.format(
         context=retrieved_context,
