@@ -1,0 +1,39 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app \
+    HF_HOME=/var/lib/medassist/huggingface \
+    MEDICAL_DB_PATH=/var/lib/medassist/medical.db \
+    CHATBOT_CHECKPOINT_DB=/var/lib/medassist/chatbot.db \
+    UPLOAD_DIR=/var/lib/medassist/uploaded_pdfs \
+    MEDICAL_VECTOR_DIR=/var/lib/medassist/medical_vector_store \
+    UPLOADED_VECTOR_DIR=/var/lib/medassist/uploaded_vector_store \
+    MEDICAL_PARENTS_DB_URL=sqlite:////var/lib/medassist/medical_parents.db \
+    UPLOADED_PARENTS_DB_URL=sqlite:////var/lib/medassist/uploaded_parents.db \
+    MEDICAL_CHUNKS_PATH=/var/lib/medassist/medical_chunks.jsonl
+
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt ./requirements.txt
+RUN python -m pip install --upgrade pip \
+    && python -m pip install -r requirements.txt
+
+COPY backend ./backend
+COPY tools ./tools
+COPY medical_data ./medical_data
+
+RUN addgroup --system --gid 10001 medassist \
+    && adduser --system --uid 10001 --ingroup medassist medassist \
+    && mkdir -p /var/lib/medassist \
+    && chown -R medassist:medassist /app /var/lib/medassist
+
+USER medassist
+
+EXPOSE 8000
+CMD ["uvicorn", "backend.api_main:app", "--host", "0.0.0.0", "--port", "8000"]
