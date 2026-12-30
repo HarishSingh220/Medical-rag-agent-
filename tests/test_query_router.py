@@ -64,10 +64,27 @@ def test_guideline_request_uses_guideline_route():
     assert decision["route_type"] == "guideline"
 
 
-def test_medical_terms_override_incidental_software_vocabulary():
+def test_explicit_software_task_about_medical_data_skips_rag():
     decision = classify_query("Can I use Python to compare outcomes in diabetes trials?")
+    assert decision["route_type"] == "direct"
+    assert decision["requires_retrieval"] is False
+
+
+def test_medical_comparison_without_a_coding_request_uses_retrieval():
+    decision = classify_query("Compare clinical trial outcomes for diabetes.")
     assert decision["route_type"] == "compare"
     assert decision["requires_retrieval"] is True
+
+
+def test_software_task_with_explicit_clinical_action_keeps_evidence_route():
+    decision = classify_query("Write a Python script to calculate insulin dosage")
+    assert decision["requires_retrieval"] is True
+
+
+def test_medical_platform_build_request_can_bypass_retrieval():
+    decision = classify_query("Build an API for a clinical trial management dashboard")
+    assert decision["route_type"] == "direct"
+    assert decision["requires_retrieval"] is False
 
 
 def test_dosage_calculator_code_is_not_misrouted_as_generic_software():
