@@ -10,6 +10,7 @@ import shutil
 from pathlib import Path
 
 import fitz
+from backend.docling_extractor import extract_pdf_pages
 from langchain_core.documents import Document
 
 from backend.database import (
@@ -42,39 +43,13 @@ def _safe_upload_path(owner_id: str, thread_id: str, document_id: str) -> Path:
 
 
 def _extract_pdf(content: bytes, filename: str, thread_id: str, owner_id: str, document_id: str):
-    try:
-        pdf = fitz.open(stream=content, filetype="pdf")
-    except Exception as exc:
-        raise ValueError("The uploaded file could not be parsed as a PDF") from exc
-    with pdf:
-        if pdf.is_encrypted:
-            raise ValueError("Password-protected PDFs are not supported")
-        page_count = len(pdf)
-        if page_count == 0:
-            raise ValueError("The PDF contains no pages")
-        if page_count > MAX_PDF_PAGES:
-            raise ValueError(f"The PDF exceeds the {MAX_PDF_PAGES}-page limit")
-
-        documents = []
-        for page_number, page in enumerate(pdf, start=1):
-            text = page.get_text().strip()
-            if text:
-                documents.append(Document(
-                    page_content=text,
-                    metadata={
-                        "thread_id": thread_id,
-                        "owner_id": owner_id,
-                        "document_id": document_id,
-                        "filename": filename,
-                        "page": page_number,
-                        "category": "user_upload",
-                    },
-                ))
-    if not documents:
-        raise ValueError(
-            "No selectable text was found. Scanned/image-only PDFs require OCR, which is not enabled yet."
-        )
-    return documents, page_count
+    metadata = {
+        "thread_id": thread_id,
+        "owner_id": owner_id,
+        "document_id": document_id,
+        "category": "user_upload",
+    }
+    return extract_pdf_pages(content, filename, metadata)
 
 
 def _remove_index(thread_id: str, owner_id: str, document_id: str,
