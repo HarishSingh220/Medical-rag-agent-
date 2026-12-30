@@ -65,10 +65,16 @@ def load_guideline_catalog(path: str | Path | None = None) -> list[dict[str, Any
                 raise ValueError(f"Unknown {relation} references for {entry['id']}: {sorted(unknown)}")
             if entry["id"] in values:
                 raise ValueError(f"Guideline {entry['id']} cannot reference itself in {relation}")
-    graph = {}
+    graph = {str(entry["id"]): [] for entry in entries}
     for entry in entries:
         values = entry.get("supersedes") or []
-        graph[str(entry["id"])] = [str(value) for value in ([values] if isinstance(values, str) else values)]
+        values = [values] if isinstance(values, str) else values
+        graph[str(entry["id"])].extend(str(value) for value in values)
+        replaced_by = entry.get("superseded_by") or []
+        replaced_by = [replaced_by] if isinstance(replaced_by, str) else replaced_by
+        for successor_id in replaced_by:
+            # A.superseded_by = B is equivalent to B.supersedes = A.
+            graph[str(successor_id)].append(str(entry["id"]))
 
     def visit(node: str, active: set[str], completed: set[str]) -> None:
         if node in active:
