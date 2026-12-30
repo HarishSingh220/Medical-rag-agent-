@@ -155,6 +155,8 @@ The Vite development server proxies `/api` and `/health` to `http://localhost:80
 | `UPLOAD_DIR` | Private local PDF storage root |
 | `MAX_UPLOAD_BYTES` | Per-PDF upload limit (default 25 MiB) |
 | `MAX_PDF_PAGES` | Per-PDF page limit (default 500) |
+| `MAX_UPLOAD_FILES` | Number of PDFs allowed per request (default 5) |
+| `MAX_TOTAL_UPLOAD_BYTES` | Combined upload limit (default 50 MiB) |
 | `MAX_UPLOAD_FILES` | Number of PDFs accepted in one request (default 5) |
 | `MAX_TOTAL_UPLOAD_BYTES` | Aggregate request upload limit (default 50 MiB) |
 | `MEDICAL_VECTOR_DIR` / `UPLOADED_VECTOR_DIR` | Persistent Chroma collection directories |
