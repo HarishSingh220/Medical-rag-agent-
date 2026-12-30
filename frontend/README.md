@@ -11,6 +11,15 @@ The frontend is a React 19 + TypeScript + Vite 8 single-page application. It con
    uvicorn backend.api_main:app --reload --host 0.0.0.0 --port 8000
    ```
 
+   Or run it in Docker with persistent local storage:
+
+   ```bash
+   docker compose up --build -d
+   docker compose exec api python -m backend.process_medical_data
+   ```
+
+   The corpus command is a one-time build (repeat it only when the reference PDFs change). The named Docker volume stores SQLite databases, uploads, Chroma indexes, BM25 JSONL and the Hugging Face cache. Do not use `docker compose down -v` unless you intend to delete that data.
+
 2. In a second terminal:
 
    ```bash
@@ -59,5 +68,8 @@ When using separate frontend and API domains, browser third-party-cookie restric
 - PDF upload, indexing state, and document deletion.
 - Responsive workspace with source and privacy panels.
 - Markdown and GFM table rendering in assistant responses.
+- API connectivity status and upload progress feedback.
+
+The upload API accepts at most 5 PDFs per request, 25 MB per PDF and 50 MB combined. The PDF parser currently requires selectable text; scanned/image-only documents need OCR before they can be indexed.
 
 This project currently provides email/password accounts without email verification or password-reset email delivery. Add those before accepting public users. The service is an educational research tool, not a clinical system; do not upload identifiable patient records.
