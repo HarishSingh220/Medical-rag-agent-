@@ -70,6 +70,7 @@ tools/
   pumed_tool.py
 tests/
   test_api_auth.py
+  test_api_routes.py
   test_auth.py
   test_database.py
   test_document_security.py
