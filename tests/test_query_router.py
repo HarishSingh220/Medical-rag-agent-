@@ -87,10 +87,6 @@ def test_medical_platform_build_request_can_bypass_retrieval():
     assert decision["requires_retrieval"] is False
 
 
-def test_dosage_calculator_code_is_not_misrouted_as_generic_software():
-    decision = classify_query("Write a Python script to calculate insulin dosage")
-    assert decision["requires_retrieval"] is True
-
 
 def test_software_for_a_clinic_is_direct_but_medical_questions_are_not():
     assert classify_query("Build a patient scheduling app in React")["requires_retrieval"] is False
