@@ -7,6 +7,7 @@ import os
 import time
 import uuid
 import threading
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
@@ -368,15 +369,30 @@ def remove_thread(thread_id: str, user: CurrentUser):
         raise HTTPException(status_code=500, detail="Conversation cleanup failed; it remains available for retry")
 
 
-app = FastAPI(
-    title="MedAssist Research API",
-    version="1.0.0",
-    description="Authenticated API for the MedAssist Research React application.",
-)
 origins = [
     origin.strip() for origin in os.getenv("FRONTEND_ORIGINS", "http://localhost:5173").split(",")
     if origin.strip()
 ]
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_database()
+    validate_auth_config()
+    if COOKIE_SAMESITE == "none" and not COOKIE_SECURE:
+        raise RuntimeError("COOKIE_SECURE=true is required when COOKIE_SAMESITE=none")
+    if not IS_LOCAL and not any(
+        not origin.startswith("http://localhost") and not origin.startswith("http://127.0.0.1")
+        for origin in origins
+    ):
+        raise RuntimeError("Set FRONTEND_ORIGINS to the deployed React frontend origin")
+    yield
+
+
+app = FastAPI(
+    title="MedAssist Research API",
+    version="1.0.0",
+    description="Authenticated API for the MedAssist Research React application.",
+    lifespan=lifespan,
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -399,21 +415,6 @@ async def verify_browser_origin(request: Request, call_next):
                 content={"detail": "Request origin is not allowed"},
             )
     return await call_next(request)
-
-
-@app.on_event("startup")
-def startup():
-    init_database()
-    validate_auth_config()
-    if COOKIE_SAMESITE == "none" and not COOKIE_SECURE:
-        raise RuntimeError("COOKIE_SECURE=true is required when COOKIE_SAMESITE=none")
-    if not IS_LOCAL and not any(
-        not origin.startswith("http://localhost") and not origin.startswith("http://127.0.0.1")
-        for origin in origins
-    ):
-        raise RuntimeError("Set FRONTEND_ORIGINS to the deployed React frontend origin")
-    # LangGraph and local embedding models are loaded lazily on the first
-    # chat/knowledge operation, so login and health checks remain lightweight.
 
 
 @app.get("/health")
